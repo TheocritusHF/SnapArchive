@@ -1,0 +1,11 @@
+{
+  "usernames": [],
+  "categories": ["Stories", "SavedStories", "Spotlight"],
+  "archive_dir": "./data",
+  "poll_interval_seconds": 900,
+  "request_delay_seconds": [2, 5],
+  "retries": 4,
+  "timeout_seconds": 30,
+  "photo_upgrades_per_check": 0,
+  "story_notification_buffer_seconds": 10800
+}

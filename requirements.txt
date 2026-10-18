@@ -1,0 +1,2 @@
+# Current stable release verified from the official PyPI metadata during development.
+yt-dlp==2026.8.19

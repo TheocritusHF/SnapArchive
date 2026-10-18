@@ -1,0 +1,17 @@
+name: snaparchive
+services:
+  snaparchive:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    environment:
+      SNAPARCHIVE_DISCORD_WEBHOOK: ${SNAPARCHIVE_DISCORD_WEBHOOK:-}
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

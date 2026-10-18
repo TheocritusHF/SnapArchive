@@ -1,0 +1,239 @@
+"""Serial, paced HTTP requests with explicit failures and atomic downloads."""
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+import gzip
+import hashlib
+import http.client
+import json
+import os
+import random
+import time
+import io
+import math
+
+
+class DownloadError(RuntimeError):
+    kind = 'download'
+
+    def __init__(self, message, attempts=1):
+        super().__init__(message)
+        self.attempts=attempts
+
+
+class TransientTransferError(DownloadError):
+    kind='transient_transfer'
+
+
+class InvalidMediaError(DownloadError):
+    kind='invalid_response'
+
+
+class LocalStorageError(DownloadError):
+    kind='local_storage'
+
+
+class SourceUnavailable(DownloadError):
+    kind='unavailable'
+
+
+class RateLimited(DownloadError):
+    kind='rate_limited'
+
+
+class SafeRedirect(HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        validate_url(new_url)  # Runs before urllib sends the follow-up request.
+        return super().redirect_request(request,response,code,message,headers,new_url)
+
+
+urlopen = build_opener(SafeRedirect()).open
+
+
+def validate_url(url):
+    p = urlsplit(url)
+    host = (p.hostname or "").lower()
+    if p.scheme != "https" or p.username or p.password or p.port not in {None, 443}:
+        raise InvalidMediaError("Only HTTPS Snapchat media URLs are supported")
+    if not any(host == d or host.endswith("." + d) for d in ("snapchat.com", "sc-cdn.net", "snapchat.net")):
+        raise InvalidMediaError("Unsupported media host; inspect the public page before adding a new host")
+
+
+def media_extension(head):
+    if head.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return ".webp"
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        return ".mp4"
+    if head.startswith(b"\x1a\x45\xdf\xa3"):
+        return ".webm"
+    raise InvalidMediaError("Response is not recognized image/video media; refusing to archive it as completed")
+
+
+def atomic_json(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    with temp.open("w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temp, path)
+
+
+class HTTPClient:
+    def __init__(self, delay=(2, 5), retries=4, timeout=30, stop=None, progress=None):
+        self.delay = delay
+        self.retries = retries
+        self.timeout = timeout
+        self.stop = stop
+        self.last_request = 0
+        self.progress=progress
+
+    def report(self, stage, **fields):
+        if self.progress:
+            self.progress(stage,**fields)
+
+    def sleep(self, seconds):
+        if self.stop:
+            if self.stop.wait(seconds):
+                raise InterruptedError("Stopping")
+        else:
+            time.sleep(seconds)
+
+    def pace(self):
+        if self.stop and self.stop.is_set():
+            raise InterruptedError('Stopping')
+        if self.last_request:
+            delay=max(0, random.uniform(*self.delay) - (time.monotonic() - self.last_request))
+            self.report('pacing',wait_seconds=delay,expected_until=time.time()+delay)
+            self.sleep(delay)
+        self.last_request = time.monotonic()
+
+    def request(self, url, consume):
+        validate_url(url)
+        for attempt in range(self.retries):
+            self.pace()
+            self.report('request',attempt=attempt+1,expected_until=time.time()+self.timeout+5)
+            try:
+                with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                                                  "Accept-Encoding": "identity"}), timeout=self.timeout) as response:
+                    validate_url(response.url)
+                    return consume(response)
+            except HTTPError as exc:
+                code = exc.code
+                wait = 5 * 2**attempt
+                retry_after = exc.headers.get("Retry-After")
+                if retry_after:
+                    try:
+                        seconds=float(retry_after)
+                        if not math.isfinite(seconds):raise ValueError()
+                        wait = max(wait, seconds)
+                    except ValueError:
+                        try:
+                            wait = max(wait, (parsedate_to_datetime(retry_after) - datetime.now(timezone.utc)).total_seconds())
+                        except (ValueError, TypeError):
+                            pass
+                exc.close()
+                if code not in {429, 500, 502, 503, 504} or attempt + 1 == self.retries:
+                    error=SourceUnavailable if code in {404,410} else RateLimited if code==429 else TransientTransferError if code>=500 else DownloadError
+                    raise error(f"HTTP {code} from {urlsplit(url).hostname}",attempts=attempt+1) from None
+            except TransientTransferError as exc:
+                if attempt+1==self.retries:
+                    exc.attempts=attempt+1
+                    raise
+                wait=5*2**attempt
+            except (URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+                if isinstance(exc, InterruptedError):
+                    raise
+                if attempt + 1 == self.retries:
+                    raise TransientTransferError(f"Network/transfer failure from {urlsplit(url).hostname} ({type(exc).__name__})",attempts=attempt+1) from None
+                wait = 5 * 2**attempt
+            self.report('backoff',attempt=attempt+1,wait_seconds=wait,expected_until=time.time()+wait)
+            self.sleep(wait)  # Honor valid Retry-After; waiting remains interruptible.
+        raise DownloadError("Request failed")
+
+    def text(self, url):
+        def read(response):
+            if self.stop and self.stop.is_set():
+                raise InterruptedError('Stopping')
+            raw = response.read(16 * 1024 * 1024 + 1)
+            if len(raw) > 16 * 1024 * 1024:
+                raise DownloadError("Page exceeds size limit")
+            if response.headers.get("Content-Encoding") == "gzip":
+                try:
+                    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as compressed:
+                        raw=compressed.read(16*1024*1024+1)
+                except EOFError:
+                    raise TransientTransferError('Compressed page response truncated') from None
+                if len(raw)>16*1024*1024:
+                    raise InvalidMediaError('Decoded page exceeds size limit')
+            try:
+                return raw.decode("utf-8")
+            except UnicodeError:
+                raise InvalidMediaError('Public page response is not valid UTF-8') from None
+        return self.request(url, read)
+
+    def download(self, url, stem):
+        stem = Path(stem)
+        try:
+            stem.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise LocalStorageError('Local media directory unavailable ('+type(exc).__name__+')') from exc
+        temp = stem.with_suffix(".part")
+        def consume(response):
+            digest = hashlib.sha256()
+            size = 0
+            head = b""
+            try:
+                with temp.open("wb") as f:
+                    while True:
+                        if self.stop and self.stop.is_set():
+                            raise InterruptedError('Stopping')
+                        try:
+                            chunk=response.read(128*1024)
+                        except (OSError,http.client.HTTPException) as exc:
+                            raise TransientTransferError('Media response interrupted ('+type(exc).__name__+')') from exc
+                        if not chunk:
+                            break
+                        if not head:
+                            head=chunk[:64]
+                        digest.update(chunk)
+                        f.write(chunk)
+                        size+=len(chunk)
+                        self.report('transfer',bytes_received=size,expected_until=time.time()+self.timeout+5)
+                    f.flush()
+                    os.fsync(f.fileno())
+            except InterruptedError:
+                raise
+            except OSError as exc:
+                raise LocalStorageError('Local media write failed ('+type(exc).__name__+')') from exc
+            expected = response.headers.get("Content-Length")
+            try:
+                expected=int(expected) if expected is not None else None
+            except ValueError:
+                raise InvalidMediaError('Invalid response Content-Length') from None
+            if size == 0 or (expected is not None and expected != size):
+                raise TransientTransferError("Empty or truncated media response")
+            ext = media_extension(head)
+            target = stem.with_suffix(ext)
+            try:
+                os.replace(temp, target)
+            except OSError as exc:
+                raise LocalStorageError('Local media publication failed ('+type(exc).__name__+')') from exc
+            return target, size, digest.hexdigest()
+        try:
+            return self.request(url, consume)
+        finally:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass  # Preserve the original failure; a later attempt truncates this staging file.

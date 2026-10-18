@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!snaparchive/
+!snaparchive/**
+snaparchive/**/__pycache__/
+snaparchive/**/*.pyc

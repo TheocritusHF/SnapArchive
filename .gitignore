@@ -1,0 +1,37 @@
+# Personal configuration, secrets and runtime state
+/config.json
+/.env
+/.env.*
+!/.env.example
+/compose.override.yaml
+/compose.override.yml
+/docker-compose.override.yml
+/data/
+/downloads/
+/backups/
+/logs/
+/dist/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.pem
+*.key
+*.bundle
+*.zip
+# Local build/test environments
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
