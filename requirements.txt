@@ -1,2 +1,2 @@
-# Current stable release verified from the official PyPI metadata during development.
+# Reviewed streaming dependency; change only after transport compatibility tests.
 yt-dlp==2026.8.19

@@ -8,8 +8,9 @@ Use application semantic versions. Before 1.0, minor changes may alter supported
 4. Confirm GitHub CI and Docker smoke build pass. Local preparation cannot claim a remote workflow ran.
 5. Complete `docs/ACCEPTANCE.md` against the operator's deployment and copied backup. Record date/version and sanitized outcomes.
 6. Commit, create an annotated version tag, then run `python tools/package_release.py --output dist`.
-7. Inspect ZIP members and the .sha256 sidecar. The release packager refuses missing LICENSE, uncommitted changes and ignored/runtime files. No data/config/token is packaged.
-8. Draft a GitHub release manually with change summary, installation/upgrade/rollback instructions, ZIP and checksum. Inspect it before publishing. CI deliberately has no write token or automatic publication step.
+7. Alternatively run the manual **Package reviewed source** GitHub workflow for that existing tag. It reruns tests, requires matching application/tag versions and LICENSE, and uploads an artifact without publishing a release.
+8. Inspect ZIP members and the .sha256 sidecar. The release packager refuses missing LICENSE, uncommitted changes and ignored/runtime files. No data/config/token is packaged.
+9. Draft a GitHub release manually with change summary, installation/upgrade/rollback instructions, ZIP and checksum. Inspect it before publishing. CI deliberately has no write token or automatic publication step.
 
 Runbook rollback: use the checked installer source backup while the worker is stopped. Preserve current database/media and additive tables. A Git tag is a source version, not a snapshot of production state. Never use `git clean -fdx` or a hard reset in the production archive folder.
 
