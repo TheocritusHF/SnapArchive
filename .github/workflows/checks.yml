@@ -24,8 +24,11 @@ jobs:
           node-version: '24'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements.txt
+      - run: python -m pip install --no-deps .
+      - run: snaparchive --version
       - run: python tools/check_repository.py
       - run: python tools/run_checks.py
+      - run: python tools/check_installed_cli.py
   docker-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -40,3 +43,14 @@ jobs:
       - name: Initialize isolated empty state without network requests
         run: docker compose run --rm --no-deps snaparchive python -c "from snaparchive.archive import Archive; Archive('/app/data').close()"
       - run: docker compose run --rm --no-deps snaparchive python -m snaparchive inspect
+      - name: Start and stop an empty private API worker without service requests
+        shell: bash
+        run: |
+          container="$(docker compose run -d --rm --no-deps -e SNAPARCHIVE_API_TOKEN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -e SNAPARCHIVE_API_HOST=127.0.0.1 -e SNAPARCHIVE_API_PORT=0 snaparchive)"
+          trap 'docker stop "$container" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec "$container" python -m snaparchive health; then exit 0; fi
+            sleep 1
+          done
+          docker logs "$container"
+          exit 1

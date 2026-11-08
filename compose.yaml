@@ -5,6 +5,12 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 45s
+    healthcheck:
+      test: ["CMD", "python", "-m", "snaparchive", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
     environment:
       SNAPARCHIVE_DISCORD_WEBHOOK: ${SNAPARCHIVE_DISCORD_WEBHOOK:-}
     volumes:

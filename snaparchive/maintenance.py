@@ -115,12 +115,18 @@ def backup(root,destination,config_path=None):
     info=database_info(target)
     with target.open('rb') as stream:
         digest=hashlib.file_digest(stream,'sha256').hexdigest()
-    manifest={'format':'snaparchive-state-backup-v1','completed_at':now(),'source_application_version':__version__,
+    # Publish the completion manifest only after every promised file exists.
+    config_hash=None
+    if config_path:
+        copied=destination/'config.reference.json'
+        shutil.copyfile(config_path,copied)
+        with copied.open('rb') as stream:
+            config_hash=hashlib.file_digest(stream,'sha256').hexdigest()
+    manifest={'format':'snaparchive-state-backup-v2','completed_at':now(),'source_application_version':__version__,
               'database_sha256':digest,'media_included':False,'metadata_sidecars_included':False,
+              'configuration_included':bool(config_path),'configuration_sha256':config_hash,
               'inspection':info,'verification_only':True}
     atomic_json(destination/'manifest.json',manifest)
-    if config_path:
-        shutil.copyfile(config_path,destination/'config.reference.json')
     return {'backup':str(destination),'sqlite_integrity':'ok','completed_media_records':info['completed_media_records'],
             'media_included':False,'metadata_sidecars_included':False,'notifications_sent':False}
 
@@ -128,15 +134,32 @@ def backup(root,destination,config_path=None):
 def verify_backup(folder,media_root=None,sample=0):
     folder=Path(folder).resolve()
     manifest=json.loads((folder/'manifest.json').read_text())
-    if not isinstance(manifest,dict) or manifest.get('format')!='snaparchive-state-backup-v1' or manifest.get('media_included') is not False:
+    if not isinstance(manifest,dict) or manifest.get('format') not in {'snaparchive-state-backup-v1','snaparchive-state-backup-v2'} or manifest.get('media_included') is not False:
         raise ValueError('Unsupported backup manifest')
+    declared=manifest.get('inspection')
+    expected_database=manifest.get('database_sha256')
+    if (not isinstance(declared,dict) or not isinstance(declared.get('references'),list) or
+            not isinstance(expected_database,str) or not re.fullmatch('[a-f0-9]{64}',expected_database)):
+        raise ValueError('Backup manifest structure is incomplete or invalid')
+    config_verified=False
+    if manifest['format']=='snaparchive-state-backup-v2':
+        if type(manifest.get('configuration_included')) is not bool:
+            raise ValueError('Backup configuration declaration is invalid')
+        if manifest['configuration_included']:
+            expected=manifest.get('configuration_sha256')
+            if not isinstance(expected,str) or not re.fullmatch('[a-f0-9]{64}',expected):
+                raise ValueError('Backup configuration digest is missing or invalid')
+            with (folder/'config.reference.json').open('rb') as stream:
+                if hashlib.file_digest(stream,'sha256').hexdigest()!=expected:
+                    raise ValueError('Backup configuration differs from its manifest')
+            config_verified=True
     target=folder/'archive.sqlite3'
     with target.open('rb') as stream:
-        if hashlib.file_digest(stream,'sha256').hexdigest()!=manifest['database_sha256']:
+        if hashlib.file_digest(stream,'sha256').hexdigest()!=expected_database:
             raise ValueError('Backup database differs from its manifest')
     info=database_info(target)
     refs=info.pop('references')
-    if refs!=manifest['inspection']['references']:
+    if refs!=declared['references']:
         raise ValueError('Backup references differ from manifest')
     chosen=[]
     if media_root is not None:
@@ -147,6 +170,7 @@ def verify_backup(folder,media_root=None,sample=0):
             else:
                 chosen.extend(group[(n*(len(group)-1))//max(1,sample-1)] for n in range(sample))
     result={'restore_test':'passed','mode':'state_and_media' if media_root is not None else 'state_only',
+            'backup_format':manifest['format'],'configuration_verified':config_verified,
             'notifications_sent':False,'writer_started':False,'database_opened_read_only':True,**info,
             **(verify_files(media_root,chosen) if media_root is not None else {'media_files_checked':0,'invalid_files':[]})}
     if result['invalid_files']:

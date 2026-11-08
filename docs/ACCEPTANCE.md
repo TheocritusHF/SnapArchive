@@ -1,6 +1,6 @@
 # Operator acceptance record
 
-Repository candidate: 0.6.1. Deployed 0.6.0 reported fresh heartbeat, ready/healthy, successful discovery for 13 watched accounts and zero download failures on 2026-10-18. That operator observation is not the same as verifying candidate 0.6.1 or Discord delivery.
+Repository candidate: 0.6.2. Deployed 0.6.0 reported fresh heartbeat, ready/healthy, successful discovery for 13 watched accounts and zero download failures on 2026-10-18. That operator observation is not the same as verifying candidate 0.6.2 or Discord delivery.
 
 - [ ] Candidate doctor reports expected application and pinned yt-dlp version.
 - [ ] Fresh read-only audit: no invalid media or originals.

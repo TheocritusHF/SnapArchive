@@ -1,9 +1,11 @@
 """Build source-only release ZIP from a clean licensed Git checkout; no publication."""
 import argparse
+import ast
 import hashlib
 from pathlib import Path
 import subprocess
 import sys
+import re
 import zipfile
 
 from check_repository import ROOT, problems, tracked
@@ -16,17 +18,24 @@ def build(root, output):
     if dirty.stdout.strip(): raise ValueError('Release requires a clean committed working tree.')
     names=tracked(root)
     if 'LICENSE' not in names: raise ValueError('LICENSE must be tracked.')
-    sys.path.insert(0,str(root))
-    from snaparchive import __version__
+    def committed(name):
+        return subprocess.run(['git','show','HEAD:'+name],cwd=root,capture_output=True,check=True).stdout
+    tree=ast.parse(committed('snaparchive/__init__.py').decode('utf-8'))
+    versions=[node.value.value for node in tree.body if isinstance(node,ast.Assign)
+              and any(isinstance(t,ast.Name) and t.id=='__version__' for t in node.targets)
+              and isinstance(node.value,ast.Constant) and isinstance(node.value.value,str)]
+    if len(versions)!=1 or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',versions[0]):
+        raise ValueError('Committed application version is missing or invalid.')
+    version=versions[0]
     output=Path(output).resolve();output.mkdir(parents=True,exist_ok=True)
-    target=output/f'SnapArchive-{__version__}.zip'
+    target=output/f'SnapArchive-{version}.zip'
     if target.exists(): raise FileExistsError(target)
     for name in names:
         path=root/name
-        if path.is_symlink() or problems(name,path.read_bytes()): raise ValueError('Unsafe release source member: '+name)
+        if path.is_symlink() or problems(name,committed(name)): raise ValueError('Unsafe release source member: '+name)
     try:
         with zipfile.ZipFile(target,'x',zipfile.ZIP_DEFLATED) as archive:
-            for name in names: archive.write(root/name,f'SnapArchive-{__version__}/'+name)
+            for name in names: archive.writestr(f'SnapArchive-{version}/'+name,committed(name))
     except BaseException:
         target.unlink(missing_ok=True);raise
     digest=hashlib.sha256(target.read_bytes()).hexdigest()

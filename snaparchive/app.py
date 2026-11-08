@@ -220,7 +220,7 @@ def run_account(archive, client, user, categories, limit=None, webhook_enabled=F
             summary['work_kind']=work_kind
             summary['queue']={**(work_queue or {'downloads_remaining':queued_remaining}),'delivery':'independently queued'}
         summary["status"] = status
-        summary['downloads']={'outcome':'failed' if summary['failed'] else ('queued' if summary['deferred'] else 'healthy'),
+        summary['downloads']={'outcome':'not_started' if (summary.get('discovery') or {}).get('outcome')=='failed' and not summary['downloaded'] and not summary['failed'] else 'failed' if summary['failed'] else ('queued' if summary['deferred'] else 'healthy'),
                               'failed':summary['failed'],'deferred':summary['deferred']}
         archive.finish_run(run_id,status,summary,notify=webhook_enabled and (summary["downloaded"] > 0 or status == "failed" or summary["failed"] > 0 or (summary.get('photo_upgrades') or {}).get('upgraded',0)>0))
         print(json.dumps(summary,ensure_ascii=False),flush=True)

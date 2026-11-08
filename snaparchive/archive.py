@@ -220,6 +220,9 @@ class Archive:
                     self.db.execute("UPDATE photo_upgrades SET status='restored_original',updated_at=? WHERE id=?",(now(),upgrade['id']))
                 self.photo_recovery.append({'key':upgrade['key'],'status':'restored_original'})
 
+        if self.progress:
+            self.progress('recovery',processed=len(rows),total=len(rows))
+
     def audit_originals(self):
         rows = self.db.execute("SELECT DISTINCT key,source_path,source_bytes,source_sha256 FROM photo_upgrades").fetchall()
         invalid = [{'key':r['key'],'path':r['source_path']} for r in rows

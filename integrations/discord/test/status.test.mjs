@@ -12,3 +12,16 @@ test('Snapchat status separates history limits, failures, pending work and buffe
 test('Status retains compatibility with the previous API',()=>{
   assert.match(formatSnapchatAccount({username:'tester',archived:100,last_run:{status:'partial'}}),/last check partial/);
 });
+
+test('A failed account run is not hidden by earlier successful discovery',()=>{
+  const message=formatSnapchatAccount({username:'tester',archived:10,discovery:{outcome:'succeeded'},
+    downloads:{outcome:'healthy',failed:0},last_run:{status:'failed'}});
+  assert.match(message,/last account check failed/);
+});
+
+test('Failed discovery says downloads were not started',()=>{
+  const message=formatSnapchatAccount({username:'tester',archived:10,discovery:{outcome:'failed'},
+    downloads:{outcome:'not_started',failed:0}});
+  assert.match(message,/downloads not started/);
+  assert.doesNotMatch(message,/0 download failures/);
+});

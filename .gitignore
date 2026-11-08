@@ -35,3 +35,13 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# State copies and database journals must not enter source history
+config.reference.json
+cookies.txt
+cookies.json
+credentials.json
+secrets.json
+*.sqlite-*
+*.pfx
+*.p12

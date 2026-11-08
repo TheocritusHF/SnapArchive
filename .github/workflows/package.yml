@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       release_ref:
-        description: 'Existing reviewed version tag, for example v0.6.1'
+        description: 'Existing reviewed version tag, for example v0.6.2'
         required: true
         type: string
 permissions:
@@ -30,8 +30,10 @@ jobs:
           node-version: '24'
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pip install -r requirements.txt
+      - run: python -m pip install --no-deps .
       - run: python tools/check_repository.py
       - run: python tools/run_checks.py
+      - run: python tools/check_installed_cli.py
       - name: Require matching tag and license
         env:
           RELEASE_REF: ${{ inputs.release_ref }}

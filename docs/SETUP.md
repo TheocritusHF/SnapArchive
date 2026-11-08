@@ -13,3 +13,7 @@ This creates `.venv` using Python 3.12 and never changes the system execution po
 On Linux/macOS, use Python 3.12 to create `.venv`, install `requirements.txt`, install FFmpeg through the OS package manager and copy config.example.json to config.json. Run `python -m snaparchive --help` from the repository root. Relative archive_dir paths resolve against the config file, not the shell working directory.
 
 Tests use temporary folders and synthetic pages/media. The HLS test hosts generated media on localhost with a test-only URL policy. Production URL checks remain HTTPS-only. Never point a test at the production data directory.
+
+The 0.6.2 source also has Python install metadata. From an isolated checkout use `python -m pip install .`, then `snaparchive --version`. The archive CLI works outside the checkout when given an explicit `--config` path. Native CLI startup/shutdown was rehearsed on Linux with an empty localhost API service and temporary state, not on Windows. A bare archive-only configuration with no usernames is rejected clearly; configure a username or a private subscription host before watch mode.
+
+Compose now includes a cheap health check with a ten-minute startup grace period. Docker health state does not automatically restart an unhealthy process; inspect logs/progress. Startup recovery can outlast the grace period for a very large or slow archive.

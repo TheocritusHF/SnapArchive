@@ -283,6 +283,8 @@ def enqueue_run(db, run_id, summary, current_categories=None, story_buffer=False
                     'upgraded': upgrades.get('upgraded', 0), 'upgrade_failed': upgrades.get('failed', 0),
                     'bulk': bulk, 'batch': index+1, 'batches': len(batches), 'media': batch,
                     'checked_at': summary['checked_at'], 'error': summary.get('error')}
+            body['discovery']=summary.get('discovery')
+            body['downloads']=summary.get('downloads')
             body['categories']=sorted({m['category'] for m in media}) if bulk else sorted({m['category'] for m in batch})
             body['category_counts']={category:sum(m['category']==category for m in media) for category in ('Stories','SavedStories','Spotlight')}
             body['kind']='quality' if quality_only else 'media'
@@ -331,6 +333,11 @@ class Control:
         return db
 
     def dispatch(self, method, path, query, body):
+        if path=='/v1/capabilities' and method=='GET':
+            from . import __version__
+            return {'api_version':1,'application_version':__version__,
+                    'capabilities':['watches','checks','status','health','story_buffer','daily_summaries','destination_receipts'],
+                    'limits':{'attachments':10,'attachment_bytes':ATTACHMENT_LIMIT,'message_bytes':MESSAGE_ATTACHMENT_BUDGET}}
         if path=='/v1/health' and method=='GET':
             return self.runtime.snapshot() if self.runtime else {'ready':False,'healthy':False,'state':'untracked'}
         with closing(self.connect()) as db, db:

@@ -25,10 +25,11 @@ def problems(name, raw):
     issues = []
     if (path.is_absolute() or '..' in path.parts or
         any(part in {'data', 'downloads', 'backups', '.venv', 'node_modules', '__pycache__', '.git'} for part in path.parts) or
-        path.name == 'config.json' or
+        path.name in {'config.json','config.reference.json','cookies.txt','cookies.json','credentials.json','secrets.json'} or
         (path.name.startswith('.env') and path.name != '.env.example') or
         path.name in {'compose.override.yaml', 'compose.override.yml'} or
-        path.suffix.lower() in {'.db', '.sqlite', '.sqlite3', '.pem', '.key', '.bundle', '.zip', '.pyc'}):
+        re.search(r'\.(?:sqlite3?|db)(?:-(?:wal|shm|journal))?$',path.name,re.I) or
+        path.suffix.lower() in {'.pem', '.key', '.pfx', '.p12', '.bundle', '.zip', '.pyc'}):
         issues.append('private/runtime/generated path')
     if len(raw)>2*1024*1024: issues.append('unexpected large source file')
     if any(pattern.search(raw) for pattern in PATTERNS): issues.append('credential pattern; inspect privately')

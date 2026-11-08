@@ -141,8 +141,9 @@ export async function deliverEvents({client,api,env=process.env}) {
         total+=attachment.length;
       }
       const storyOnly=b.categories?.length===1 && b.categories[0]==='Stories';
-      const text=[`Snapchat @${b.username}: ${b.downloaded} ${storyOnly ? 'new Story item(s) saved':'saved'}, ${b.failed} download failures${b.upgraded ? ', '+b.upgraded+' photos upgraded (originals retained)':''}.`,
+      const text=[formatEventHeader(b,storyOnly),
         b.status==='failed' ? 'The account check failed; use /snapchat status and container logs.' : null,
+        b.status==='failed' && b.checked_at ? `Check time: ${b.checked_at}` : null,
         b.upgrade_failed ? `${b.upgrade_failed} photo upgrades failed verification.` : null,
         b.bulk ? 'Initial/bulk download summary; media remains in the local archive.' : null,
         b.story_buffered ? 'Buffered Story update.' : b.batches>1 ? `Attachment batch ${b.batch}/${b.batches}.` : null,
@@ -205,20 +206,7 @@ export async function deliverQualityDigests({client,api}) {
       if (digest.scope.startsWith('guild:') && String(channel.guildId)!==digest.scope.slice(6)) throw new Error('Digest channel outside server.');
       if (digest.scope.startsWith('dm:') && (channel.guildId || String(channel.id)!==digest.scope.slice(3))) throw new Error('Digest DM scope mismatch.');
       const b=digest.body;
-      const saved=b.total_saved_stories || 0;
-      const spotlight=b.total_spotlight || 0;
-      const lines=[saved || spotlight ? 'Snapchat daily summary: '+[
-        saved ? `${saved} new Saved Story items archived` : null,
-        spotlight ? `${spotlight} new Spotlight items archived` : null,
-        b.total_upgraded ? `${b.total_upgraded} photos upgraded` : null].filter(Boolean).join(', ')+'.' :
-        `Snapchat quality summary: ${b.total_upgraded} Saved Story photos upgraded across ${b.accounts.length} account(s).`,
-        ...b.accounts.slice(0,25).map(a=>`@${a.username}: `+[
-          a.saved_stories ? `${a.saved_stories} new Saved Story items archived` : null,
-          a.spotlight ? `${a.spotlight} new Spotlight items archived` : null,
-          a.upgraded ? `${a.upgraded} upgraded` : null].filter(Boolean).join('; ')),
-        ...(b.accounts.length>25 ? [`Plus ${b.accounts.length-25} other account(s), included in the total.`] : []),
-        'Media retained in the archive. Snapchat daily summaries are limited to one per 24 hours in this channel.'];
-      await channel.send({content:lines.join('\n'),allowedMentions:{parse:[]},nonce:`snapq-${digest.id}`,enforceNonce:true});
+      await channel.send({content:formatDailySummary(b),allowedMentions:{parse:[]},nonce:`snapq-${digest.id}`,enforceNonce:true});
       await api('/v1/quality-ack',{method:'POST',body:{id:digest.id}});
     } catch {
       console.warn(`[snaparchive] Quality digest ${digest.id} pending; successful upgrades remain recorded.`);
@@ -255,10 +243,48 @@ export function formatSnapchatAccount(a) {
   if (!a.discovery) return `${base}; last check ${a.last_run?.status || 'not checked'}${a.last_run?.finished_at ? ' ('+a.last_run.finished_at+')' : ''}${a.buffered_stories ? '; '+a.buffered_stories+' Story items buffered' : ''}`;
   const parts = [base, `discovery ${a.discovery.outcome}`];
   if (a.history?.complete === false) parts.push('history coverage limited');
-  if (a.downloads) parts.push(`${a.downloads.failed || 0} download failures`);
+  if (a.downloads?.outcome==='not_started') parts.push('downloads not started');
+  else if (a.downloads) parts.push(`${a.downloads.failed || 0} download failures`);
+  if (a.last_run?.status==='failed' && a.discovery.outcome!=='failed') parts.push('last account check failed; see logs');
   const pending = (a.work_queue || []).reduce((sum, item) => sum + item.count, 0);
   if (pending) parts.push(`${pending} work items waiting`);
   if (a.quality_cooldowns) parts.push(`${a.quality_cooldowns} quality candidates cooling down`);
   if (a.buffered_stories) parts.push(`${a.buffered_stories} Story items buffered`);
   return parts.join('; ');
+}
+
+export function formatEventHeader(b,storyOnly=false) {
+  if (b.status==='failed' && !b.downloaded && !b.failed) {
+    if (b.discovery?.outcome==='failed' && b.downloads?.outcome==='not_started') {
+      const kind=String(b.discovery.error_type || '').replace(/[^A-Za-z0-9_]/g,'').slice(0,60);
+      return `Snapchat @${b.username}: profile discovery failed${kind ? ' ('+kind+')':''}; downloads were not started.`;
+    }
+    return `Snapchat @${b.username}: account check failed before any files were saved.`;
+  }
+  return `Snapchat @${b.username}: ${b.downloaded} ${storyOnly ? 'new Story item(s) saved':'saved'}, ${b.failed} download failures${b.upgraded ? ', '+b.upgraded+' photos upgraded (originals retained)':''}.`;
+}
+
+export function formatDailySummary(b) {
+  const saved=b.total_saved_stories || 0, spotlight=b.total_spotlight || 0;
+  const header=saved || spotlight ? 'Snapchat daily summary: '+[
+    saved ? `${saved} new Saved Story items archived` : null,
+    spotlight ? `${spotlight} new Spotlight items archived` : null,
+    b.total_upgraded ? `${b.total_upgraded} photos upgraded` : null].filter(Boolean).join(', ')+'.' :
+    `Snapchat quality summary: ${b.total_upgraded} Saved Story photos upgraded across ${b.accounts.length} account(s).`;
+  const footer='Media retained in the archive. Snapchat daily summaries are limited to one per 24 hours in this channel.';
+  const lines=[header];let included=0;
+  for (const a of b.accounts.slice(0,25)) {
+    const line=`@${a.username}: `+[
+      a.saved_stories ? `${a.saved_stories} new Saved Story items archived` : null,
+      a.spotlight ? `${a.spotlight} new Spotlight items archived` : null,
+      a.upgraded ? `${a.upgraded} upgraded` : null].filter(Boolean).join('; ');
+    // Reserve space for the footer and an omitted-account count. Keep one
+    // daily message and preserve the totals instead of retrying an oversized
+    // Discord message forever or creating extra daily notifications.
+    if ([...lines,line,footer].join('\n').length+90>1900) break;
+    lines.push(line);included++;
+  }
+  if (included<b.accounts.length) lines.push(`Plus ${b.accounts.length-included} other account(s), included in the total.`);
+  lines.push(footer);
+  return lines.join('\n');
 }

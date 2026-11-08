@@ -2,7 +2,7 @@
 
 This directory contains the existing SnapArchive bridge and its offline tests. It is **not** a standalone Discord bot and does not contain a bot token or the TikTok application's source. Archiving without Discord works independently.
 
-Existing integrated installations should retain their installed bridge, client hooks, command registration and private Compose network. The candidate streaming update does not require changes to them. Never copy a generic client.js over a customized host project.
+Existing integrated installations should retain their installed bridge, client hooks, command registration and private Compose network. This repository preparation does not install changes into the host application. New failure labels and bounded daily summaries live in the candidate adapter and require a reviewed host update to take effect. Never copy a generic client.js over a customized host project.
 
 For a new host, integration requires explicit application work: register `snapchatCommand` alongside existing commands (do not replace the whole command list); dispatch `/snapchat` to `handleSnapchat` using the host's watch-management permissions and guild/DM scope; call `startSnaparchiveBridge(client)` after Discord readiness. The host owns login/shutdown. The bridge owns no second bot token. Test command permissions and channel ownership before enabling delivery.
 

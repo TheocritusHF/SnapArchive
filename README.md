@@ -1,6 +1,6 @@
 # SnapArchive
 
-Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotlight. Python, SQLite and Docker; Discord is optional. **0.6.1 is a candidate release.** No claim of complete historical coverage or original-upload quality is made.
+Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotlight. Python, SQLite and Docker; Discord is optional. **0.6.2 is a candidate release.** No claim of complete historical coverage or original-upload quality is made.
 
 ## Features
 
@@ -41,7 +41,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Worker start failed.' }
 
 Open `data/media` to inspect the saved files. `restart: unless-stopped` restarts an existing container when Docker starts; also enable Docker Desktop's sign-in startup. It cannot run while the PC is asleep/off. Linux/macOS use the same Compose commands with their shell's exit-code checks. Native Python setup is in [docs/SETUP.md](docs/SETUP.md).
 
-**Existing installations:** do not copy this repository over a working archive. The separate checked 0.6.0 → 0.6.1 installer updates only the streaming adapter/application source. Keep existing configuration, data, Compose overrides, subscriptions and tokens.
+**Existing installations:** do not copy this repository over a working archive. Inspect the installed version and source hashes before planning an update. This preparation bundle is a source checkout, not a production installer. Keep existing configuration, data, Compose overrides, subscriptions and tokens.
+
+## Native package
+
+From a separate checkout with Python 3.12 and FFmpeg installed, `python -m pip install .` installs the `snaparchive` CLI. Run `snaparchive --version` to check it. The distribution name is a working name; no PyPI publication or namespace ownership is claimed.
 
 ## Operation
 
@@ -60,8 +64,10 @@ Configuration reloads between work units. The default discovery interval is 900 
 - [Configuration and CLI](docs/CONFIGURATION.md)
 - [Backups, verification and recovery](docs/BACKUP-RESTORE.md)
 - [Optional Discord integration](integrations/discord/README.md)
+- [Private API contract](docs/API.md)
 - [Architecture and transport boundaries](docs/ARCHITECTURE.md)
 - [Known limitations](docs/LIMITATIONS.md)
+- [2026-11-08 source audit](docs/AUDIT-2026-11-08.md)
 - [Roadmap](ROADMAP.md), [changes](CHANGELOG.md), [release procedure](docs/RELEASING.md)
 - [Contributing and tests](CONTRIBUTING.md), [security](SECURITY.md)
 

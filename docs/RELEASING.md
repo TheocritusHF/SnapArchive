@@ -4,7 +4,7 @@ Use application semantic versions. Before 1.0, minor changes may alter supported
 
 1. Choose/record LICENSE and validate source provenance. Confirm README and THIRD-PARTY notices.
 2. Update snaparchive/__init__.py and CHANGELOG. Preserve additive database compatibility or document a reversible migration.
-3. Run `python tools/check_repository.py` and `python tools/run_checks.py` from a clean Git checkout.
+3. Run `python tools/check_repository.py` and `python tools/run_checks.py` plus `python tools/check_installed_cli.py` from a clean Git checkout after installing the package.
 4. Confirm GitHub CI and Docker smoke build pass. Local preparation cannot claim a remote workflow ran.
 5. Complete `docs/ACCEPTANCE.md` against the operator's deployment and copied backup. Record date/version and sanitized outcomes.
 6. Commit, create an annotated version tag, then run `python tools/package_release.py --output dist`.

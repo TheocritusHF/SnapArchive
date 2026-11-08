@@ -45,6 +45,7 @@ class FairScheduler:
         self.control,self.runtime=control,runtime
         archive.db.executescript(SCHEMA)
         self.cursor=0
+        self.discovery_streak=0
 
     def progress(self,stage,**fields):
         if self.runtime:
@@ -163,7 +164,12 @@ class FairScheduler:
     def step(self):
         from .app import run_account
         due=self.due()
-        if due:
+        # Normally all due discovery goes first. If polling remains overdue
+        # continuously (many slow accounts / very short intervals), give one
+        # eligible transfer a turn after at most one account-count sweep.
+        task=self.choose() if due and self.discovery_streak>=max(1,len(self.users())) else None
+        if due and task is None:
+            self.discovery_streak+=1
             _,user,manual=due[0]
             try:
                 self.refresh(user,manual)
@@ -182,11 +188,12 @@ class FairScheduler:
                                             (time.time()+self.cfg['poll_interval_seconds'],manual,summary['error'],user))
                 print(json.dumps(summary),flush=True)
             return True
-        task=self.choose()
+        task=task if task is not None else self.choose()
         if task is None:
             next_due=min((self.next_due(u) for u in self.users()),default=time.time()+60)
             self.progress('waiting',active_account=None,next_due=next_due,expected_until=next_due,work_queue=self.queue())
             return False
+        self.discovery_streak=0
         user,key,kind=task['username'],task['key'],task['kind']
         self.progress('photo_upgrade' if kind=='upgrade' else 'download',active_account=user,work_queue=self.queue(user),expected_until=time.time()+300)
         item=Media(**json.loads(task['item']))

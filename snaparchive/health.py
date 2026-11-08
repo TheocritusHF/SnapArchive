@@ -36,6 +36,8 @@ class RuntimeState:
         with self.lock:
             timestamp=time.time()
             if stage is not None and stage!=self.value['stage']:
+                for key in ('expected_until','attempt','wait_seconds','processed','total','next_due','work_queue'):
+                    self.value.pop(key,None)
                 self.value.update(stage=stage,stage_started_at=timestamp)
             self.value.update(fields,last_progress_at=timestamp)
 
