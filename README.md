@@ -1,6 +1,6 @@
 # SnapArchive
 
-Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotlight. Python, SQLite and Docker; Discord is optional. **0.6.2 is a candidate release.** No claim of complete historical coverage or original-upload quality is made.
+Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotlight. Python, SQLite and Docker; Discord is optional. **0.6.3 is a candidate release.** No claim of complete historical coverage or original-upload quality is made.
 
 ## Features
 
@@ -9,6 +9,8 @@ Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotli
 - Separate `data/media` and mirrored `data/metadata` trees.
 - Read-only audits, online SQLite state snapshots, isolated backup verification and runtime health/progress.
 - Optional private Discord bridge: ten Story attachments or three hours; quiet daily summaries for saved content and upgrades.
+
+Existing installations affected by public-page discovery failures can use the [targeted reader repair](docs/DISCOVERY-COMPATIBILITY.md).
 
 ## New installation: Windows + Docker Desktop
 

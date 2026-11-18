@@ -96,26 +96,49 @@ class PageJSON(HTMLParser):
         super().__init__(convert_charrefs=False)
         self.active = False
         self.chunks = []
+        self.flight_chunks = []
+        self.script_active = False
+        self.script_chunks = []
 
     def handle_starttag(self, tag, attrs):
-        if tag == "script" and dict(attrs).get("id") == "__NEXT_DATA__":
-            self.active = True
+        if tag == "script":
+            self.script_active = True
+            self.script_chunks = []
+            if dict(attrs).get("id") == "__NEXT_DATA__":
+                self.active = True
 
     def handle_data(self, data):
         if self.active:
             self.chunks.append(data)
+        if self.script_active:
+            self.script_chunks.append(data)
 
     def handle_endtag(self, tag):
         if tag == "script":
             self.active = False
+            self.script_active = False
+            source = ''.join(self.script_chunks)
+            match = re.fullmatch(r'\s*self\.__next_f\.push\((.*)\)\s*;?\s*', source, re.S)
+            if match:
+                try:
+                    chunk = json.loads(match[1])
+                except (ValueError, RecursionError):
+                    raise ExtractionError('App Router script payload is malformed') from None
+                if isinstance(chunk, list) and len(chunk) == 2 and type(chunk[0]) is int and chunk[0] == 1 and isinstance(chunk[1], str):
+                    self.flight_chunks.append(chunk[1])
+                elif isinstance(chunk, list) and chunk and chunk[0] not in {0, 2}:
+                    raise ExtractionError('Unsupported App Router script payload')
 
 
 def page_props(html):
     parser = PageJSON()
     parser.feed(html)
+    if not parser.chunks and parser.flight_chunks:
+        from .app_router import profile_props
+        return profile_props(parser.flight_chunks)
     try:
         props = json.loads("".join(parser.chunks))["props"]["pageProps"]
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise ExtractionError("Public page data missing or changed; possible challenge/login page. This is not an empty successful scrape.") from exc
     if not isinstance(props, dict):
         raise ExtractionError("Invalid public page data")
@@ -264,7 +287,7 @@ def extract(props, requested_username, categories=("Stories", "SavedStories", "S
     counts = {"Stories": 0, "SavedStories": 0, "Spotlight": 0, "saved_collections": 0,
               "spotlight_entries": len(props.get("spotlightHighlights") or []), "unavailable_spotlight_entries": 0}
     items = []
-    warnings = []
+    warnings = list(props.get('_snaparchive_warnings') or [])
     metadata = {}
     for row in props.get("spotlightStoryMetadata") or []:
         if not isinstance(row, dict):
@@ -321,6 +344,8 @@ def extract(props, requested_username, categories=("Stories", "SavedStories", "S
             key = hashlib.sha256((owner + ":" + identity).encode()).hexdigest()
             details = {"snap": snap, "collection_title": scalar(story.get("storyTitle"), ""),
                        "story_id": scalar(story.get("storyId")), "index": index}
+            if props.get('_snaparchive_page_format') == 'public_app_router':
+                details['page_format'] = 'public_app_router'
             sid = scalar(snap.get("snapId"))
             if sid and str(sid) in metadata:
                 details["spotlight"] = metadata[str(sid)]
