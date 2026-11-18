@@ -1,5 +1,14 @@
 # Changes
 
+## 0.6.3 — public-page compatibility candidate
+
+- Read the new public App Router/Flight profile format alongside legacy `__NEXT_DATA__`, using bounded JSON data and lazy references without executing JavaScript.
+- Select only the verified profile owner's Story and Spotlight panels; ignore tagged/related/lens panels. Preserve current Story versus Saved Story categorization.
+- Keep legacy CDN-path archive identities instead of adopting new UI UUIDs. Retain previously recorded per-Snap timestamps, overlay evidence and metadata for completed matching items.
+- Keep unavailable Spotlight entries explicit. Do not infer complete history or fabricate pagination cursors.
+- The new UI playback data lacks per-Snap Story publication times; genuinely new Story files may be undated. Previously archived paths and metadata are retained.
+- No database schema, notification policy or configuration migration. A separate hash-guarded reader-only hotfix can patch known 0.6.0–0.6.2 reader baselines without relabeling the installed application.
+
 ## 0.6.2 — audit candidate, not a public release
 
 - Verify copied configuration in new v2 state backup manifests; publish the completion manifest last. Read legacy v1 snapshots without claiming their configuration is verified.

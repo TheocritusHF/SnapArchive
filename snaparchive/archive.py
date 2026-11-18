@@ -92,6 +92,9 @@ class Archive:
         timestamp = now()
         with self.db:
             for item in items:
+                if item.metadata.get('page_format') == 'public_app_router':
+                    from .app_router import retain_archived_metadata
+                    retain_archived_metadata(item, self.row(item.key))
                 self.notification_categories.setdefault(item.key,set()).add(item.category)
                 self.db.execute("""INSERT INTO media(key,username,identity,metadata,first_seen,last_seen)
                   VALUES(?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET metadata=excluded.metadata,last_seen=excluded.last_seen""",
