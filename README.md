@@ -73,8 +73,8 @@ Configuration reloads between work units. The default discovery interval is 900 
 - [Roadmap](ROADMAP.md), [changes](CHANGELOG.md), [release procedure](docs/RELEASING.md)
 - [Contributing and tests](CONTRIBUTING.md), [security](SECURITY.md)
 
-## License status
+## License
 
-A project license has **not yet been selected** by the owner. This private preparation package does not grant an open-source license. Do not describe it as an open-source release or publish release artifacts until `docs/LICENSE-DECISION.md` is resolved. Third-party software retains its own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
+SnapArchive's code and documentation are available under the [MIT License](LICENSE). Third-party software retains its own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
 SnapArchive is independent of Snap Inc. Use the archive only for content you are entitled to save. It does not log in or access private accounts.
