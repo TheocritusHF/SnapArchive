@@ -18,6 +18,20 @@ test('command schema preserves a separate Snapchat namespace',()=>{
   assert.deepEqual(snapchatCommand.options.map(o=>o.name),['add','remove','check','list','status']);
 });
 test('disabled bridge creates no API connection',()=>assert.equal(createApi({}),null));
+test('a digest revoked after listing is not sent by a current bridge',async()=>{
+  const calls=[],sent=[];
+  const digest={id:8,scope:'guild:123',channel_id:'456',body:{total_upgraded:1}};
+  const api=async path=>{
+    calls.push(path);
+    if(path==='/v1/quality-digests') return {digests:[digest],digest_refresh:true};
+    if(path==='/v1/quality-digests?only=8') return {digests:[]};
+    throw new Error('Unexpected request');
+  };
+  const client={channels:{fetch:async id=>({id,guildId:'123',isTextBased:()=>true,send:async m=>sent.push(m)})}};
+  await deliverQualityDigests({client,api});
+  assert.deepEqual(calls,['/v1/quality-digests','/v1/quality-digests?only=8']);
+  assert.deepEqual(sent,[]);
+});
 test('obsolete upgrade attachment batches are acknowledged quietly while quality notice survives',async()=>{
   const calls=[],sent=[];
   const obsolete=event(1,{downloaded:0,media:[],obsolete_upgrade_batch:true});

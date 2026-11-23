@@ -198,14 +198,22 @@ export async function deliverEvents({client,api,env=process.env}) {
 }
 
 export async function deliverQualityDigests({client,api}) {
-  const {digests}=await api('/v1/quality-digests');
+  const {digests,digest_refresh}=await api('/v1/quality-digests');
   for (const digest of digests) {
     try {
       const channel=await client.channels.fetch(digest.channel_id);
       if (!channel || !channel.isTextBased() || typeof channel.send!=='function') throw new Error('Digest channel unavailable.');
       if (digest.scope.startsWith('guild:') && String(channel.guildId)!==digest.scope.slice(6)) throw new Error('Digest channel outside server.');
       if (digest.scope.startsWith('dm:') && (channel.guildId || String(channel.id)!==digest.scope.slice(3))) throw new Error('Digest DM scope mismatch.');
-      const b=digest.body;
+      let b=digest.body;
+      if (digest_refresh) {
+        // The watch may have been removed since the list was fetched.
+        const refreshed=await api('/v1/quality-digests?only='+encodeURIComponent(digest.id));
+        const current=refreshed.digests.find(d=>d.id===digest.id);
+        if (!current) continue;
+        if (current.scope!==digest.scope || current.channel_id!==digest.channel_id) throw new Error('Digest destination changed.');
+        b=current.body;
+      }
       await channel.send({content:formatDailySummary(b),allowedMentions:{parse:[]},nonce:`snapq-${digest.id}`,enforceNonce:true});
       await api('/v1/quality-ack',{method:'POST',body:{id:digest.id}});
     } catch {

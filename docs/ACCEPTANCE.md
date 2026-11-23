@@ -1,6 +1,12 @@
 # Operator acceptance record
 
-Repository candidate: 0.6.3. On 2026-11-18, the reader-only repair (2026-11-18.1) restored discovery for two public profiles on the operator's existing Windows installation. The clean standalone test below was separate from that repair.
+Repository candidate: 0.6.4. The earlier reader repair (2026-11-18.1) restored discovery for two public profiles on the operator's existing Windows installation. The 0.6.3 standalone test below was separate from that repair.
+
+## Gates for 0.6.4
+
+- [ ] Run the clean download, audit and separate-drive restore test on Windows Docker Desktop against the final candidate, using the README defaults. Start two uniquely named test checkouts if possible and verify they point to separate data folders.
+- [ ] Check regression and Docker smoke jobs on the exact release tag, including non-root Linux data permissions and project isolation.
+- [ ] Verify the exact uploaded ZIP against its checksum and tagged member bytes. Review the current GitHub visibility and reporting settings, and decide whether the intended use is authorized for publication.
 
 ## Standalone Windows source prerelease
 
@@ -11,8 +17,6 @@ On 2026-11-23 the operator ran a clean Docker Desktop checkout of `16dd2d22bd164
 - [x] Copied-drive restore verification passed: v2 snapshot, configuration verified, SQLite integrity OK, all three copied media files matched, no writer started or notifications sent. This verifies the isolated test copy; it does not establish backup coverage for the production archive.
 - [x] Regression and Docker smoke passed on the tested code in [GitHub run 45238758795](https://github.com/TheocritusHF/SnapArchive/actions/runs/45238758795).
 - [x] MIT license selected and documented; copyright notice is in LICENSE.
-- [ ] Verify GitHub checks, the source ZIP and checksum on the final tagged source.
-- [ ] Review source provenance and GitHub material that will become public, including historical Actions logs and artifacts.
 
 ## Optional Discord and production validation
 

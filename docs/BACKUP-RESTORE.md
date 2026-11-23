@@ -2,6 +2,8 @@
 
 State-only backups are small; they **do not contain the downloaded media or separated JSON sidecars**. Preserve the entire data directory through your full/cloud backup as well. Private databases/configs/snapshots must never be committed to Git.
 
+A state snapshot can still include usernames, source URLs, Discord identifiers and the copied configuration. SnapArchive creates new backup folders and files with private POSIX modes where supported. Existing permissions, Windows ACLs, copies made by other tools and access on a shared backup drive are the operator's responsibility. Do not share the snapshot or its manifest to troubleshoot an issue.
+
 New snapshots use manifest format v2 and verify the copied configuration reference as well as the database. The completion manifest is written last. Legacy v1 snapshots remain readable; their configuration is explicitly reported as unverified. An older application may not understand v2 snapshots; keep the matching verification tools when rolling source back.
 
 ## Online state snapshot

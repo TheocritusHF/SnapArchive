@@ -78,11 +78,7 @@ class CorrectnessTests(unittest.TestCase):
 
     def test_local_write_failure_is_not_retried_as_network_error(self):
         with tempfile.TemporaryDirectory() as folder:
-            original=Path.open
-            def fail(path,*a,**k):
-                if path.suffix=='.part':raise PermissionError('private path')
-                return original(path,*a,**k)
-            with patch('snaparchive.http.urlopen',side_effect=lambda *a,**k:Response(PNG)) as request,patch.object(Path,'open',fail):
+            with patch('snaparchive.http.urlopen',side_effect=lambda *a,**k:Response(PNG)) as request,patch('snaparchive.http.private_open',side_effect=PermissionError('private path')):
                 with self.assertRaises(LocalStorageError):HTTPClient((0,0),4).download('https://cf-st.sc-cdn.net/d/a',Path(folder)/'photo')
             self.assertEqual(request.call_count,1)
 

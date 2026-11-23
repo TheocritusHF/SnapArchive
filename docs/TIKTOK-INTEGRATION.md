@@ -1,6 +1,6 @@
 # TikTok integration audit and proposed PR
 
-Reviewed 2026-11-08 against TheocritusHF/tiktok-dlp main `abbe638b8bc0329ac480cf1db7087a124c938eb2` (package 1.1.0). This is the same head cited in the later October standalone assessment. It is not a snapshot of the operator's Windows runtime or unpublished Instagram changes. No remote branch, commit, PR or production host change is made by this audit.
+Historical integration plan from November 2026, based on a separately reviewed TikTok host (package 1.1.0). It does not describe current live deployments or install an integration.
 
 ## Recommended boundary
 

@@ -24,4 +24,6 @@ Replies use 400 for invalid requests, 401 for invalid service credentials and 50
 
 New event fields `discovery` and `downloads` are additive. Updated adapters label unattempted transfers correctly; old adapters still understand the original status/count fields. New backup manifest v2 is separate from API v1; older backup verifiers may not read it.
 
+When the digest list includes `digest_refresh: true`, the bridge can call `GET /v1/quality-digests?only=ID` just before sending. The response has an empty digest list if the batch is no longer pending or was cancelled after a watch was removed. This reduces stale delivery but cannot recall a message Discord already received.
+
 This document describes the current implementation, not an exactly-once delivery guarantee. Tests use fake Discord channels and local HTTP fixtures; live destination checks remain operator work.

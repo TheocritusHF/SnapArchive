@@ -14,6 +14,12 @@ import random
 import time
 import io
 import math
+import tempfile
+
+from .privacy import private_dir, private_open
+
+MAX_MEDIA_BYTES = 512 * 1024 * 1024
+MAX_TRANSFER_SECONDS = 300
 
 
 class DownloadError(RuntimeError):
@@ -80,13 +86,19 @@ def media_extension(head):
 
 def atomic_json(path, data):
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    with temp.open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(temp, path)
+    private_dir(path.parent)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=path.name+".", suffix=".tmp", delete=False) as f:
+            temp = Path(f.name)
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 class HTTPClient:
@@ -185,25 +197,39 @@ class HTTPClient:
     def download(self, url, stem):
         stem = Path(stem)
         try:
-            stem.parent.mkdir(parents=True, exist_ok=True)
+            private_dir(stem.parent)
         except OSError as exc:
             raise LocalStorageError('Local media directory unavailable ('+type(exc).__name__+')') from exc
         temp = stem.with_suffix(".part")
         def consume(response):
+            length = response.headers.get("Content-Length")
+            try:
+                expected=int(length) if length is not None else None
+            except ValueError:
+                raise InvalidMediaError('Invalid response Content-Length') from None
+            if expected is not None and not 0 <= expected <= MAX_MEDIA_BYTES:
+                raise InvalidMediaError('Media response exceeds the per-file size limit')
             digest = hashlib.sha256()
             size = 0
             head = b""
+            deadline = time.monotonic() + MAX_TRANSFER_SECONDS
             try:
-                with temp.open("wb") as f:
+                # A stale staging file can predate private defaults. Replace it.
+                temp.unlink(missing_ok=True)
+                with private_open(temp, "xb") as f:
                     while True:
                         if self.stop and self.stop.is_set():
                             raise InterruptedError('Stopping')
+                        if time.monotonic() >= deadline:
+                            raise InvalidMediaError('Media transfer exceeded its time limit')
                         try:
                             chunk=response.read(128*1024)
                         except (OSError,http.client.HTTPException) as exc:
                             raise TransientTransferError('Media response interrupted ('+type(exc).__name__+')') from exc
                         if not chunk:
                             break
+                        if size + len(chunk) > MAX_MEDIA_BYTES:
+                            raise InvalidMediaError('Media response exceeds the per-file size limit')
                         if not head:
                             head=chunk[:64]
                         digest.update(chunk)
@@ -216,11 +242,6 @@ class HTTPClient:
                 raise
             except OSError as exc:
                 raise LocalStorageError('Local media write failed ('+type(exc).__name__+')') from exc
-            expected = response.headers.get("Content-Length")
-            try:
-                expected=int(expected) if expected is not None else None
-            except ValueError:
-                raise InvalidMediaError('Invalid response Content-Length') from None
             if size == 0 or (expected is not None and expected != size):
                 raise TransientTransferError("Empty or truncated media response")
             ext = media_extension(head)

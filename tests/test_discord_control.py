@@ -293,6 +293,41 @@ class ControlTests(unittest.TestCase):
     def queue_saved(self,event,channel='456'):
         return self.control.dispatch('POST','/v1/saved-queue',{}, {'id':event['id'],'channel_id':channel})
 
+    def test_removed_watch_cancels_not_yet_batched_digest_and_prevents_event_id_reuse(self):
+        saved=self.saved_event(count=1)
+        with patch('snaparchive.control.time.time',return_value=100000): self.queue_saved(saved)
+        self.assertTrue(self.control.dispatch('DELETE','/v1/watch',{},self.ctx)['removed'])
+        with patch('snaparchive.control.time.time',return_value=186400):
+            self.assertEqual(self.digests(),[])
+        self.assertGreater(self.saved_event(count=1)['id'],saved['id'])
+
+    def test_removal_rebuilds_mixed_batch_and_preserves_other_scopes_and_receipts(self):
+        first=self.quality_event(count=2)
+        other=self.quality_event('other',count=3)
+        with patch('snaparchive.control.time.time',return_value=100000):
+            self.queue_quality(first); self.queue_quality(other)
+        # A retained, independently watched account in another scope uses another window.
+        self.add(scope='guild:222',channel_id='537')
+        with self.archive.db:
+            self.archive.db.execute('INSERT INTO discord_quality_windows VALUES(?,?,?)',('537','guild:222',186400))
+            self.archive.db.execute('INSERT INTO discord_quality_items VALUES(?,?,?,?,NULL)',(first['id']+100,'537','tester',7))
+        with patch('snaparchive.control.time.time',return_value=186400):
+            before={x['channel_id']:x for x in self.digests()}
+            self.assertEqual(before['999']['body']['total_upgraded'],5)
+            self.control.dispatch('DELETE','/v1/watch',{},self.ctx)
+            after={x['channel_id']:x for x in self.digests()}
+            self.assertEqual(after['537'],before['537'])
+            self.assertEqual(after['999']['id'],before['999']['id'])
+            self.assertEqual(after['999']['body']['accounts'],[{'username':'other','upgraded':3,'saved_stories':0,'spotlight':0}])
+            self.assertEqual(self.archive.db.execute('SELECT COUNT(*) FROM discord_deliveries WHERE event_id=?',(first['id'],)).fetchone()[0],1)
+        # A now-empty digest keeps its ID reserved against stale acknowledgements.
+        self.control.dispatch('DELETE','/v1/watch',{},dict(self.ctx,username='other'))
+        batch=self.archive.db.execute('SELECT sent_at,body FROM discord_quality_batches WHERE id=?',(before['999']['id'],)).fetchone()
+        self.assertTrue(batch['sent_at'])
+        self.assertTrue(json.loads(batch['body'])['cancelled'])
+        refreshed=self.control.dispatch('GET','/v1/quality-digests',{'only':[str(before['999']['id'])]}, {})
+        self.assertEqual(refreshed['digests'],[])
+
     def test_saved_and_upgrades_share_creator_daily_window_without_entering_shared_channel(self):
         saved=self.saved_event(count=25)
         quality=self.quality_event(count=10)
