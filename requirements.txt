@@ -1,2 +1,2 @@
 # Reviewed streaming dependency; change only after transport compatibility tests.
-yt-dlp==2026.8.19
+yt-dlp==2026.10.26
