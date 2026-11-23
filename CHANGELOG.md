@@ -2,6 +2,8 @@
 
 ## 0.6.3 — public-page compatibility candidate
 
+- Add the MIT license for SnapArchive source and documentation and declare it in the package metadata.
+
 - Read the new public App Router/Flight profile format alongside legacy `__NEXT_DATA__`, using bounded JSON data and lazy references without executing JavaScript.
 - Select only the verified profile owner's Story and Spotlight panels; ignore tagged/related/lens panels. Preserve current Story versus Saved Story categorization.
 - Keep legacy CDN-path archive identities instead of adopting new UI UUIDs. Retain previously recorded per-Snap timestamps, overlay evidence and metadata for completed matching items.

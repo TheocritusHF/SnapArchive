@@ -12,4 +12,4 @@ python tools/check_installed_cli.py
 
 The full runner refuses missing media tools/dependencies and fails skipped Python tests. It runs Python and optional-bridge tests without real service requests. Dependency updates require reviewing internal transport compatibility and the generated-HLS plus blocked-URL tests.
 
-Use a topic branch and a pull request. Describe the trigger, behavior, tests and compatibility risks. Do not lower quality approval thresholds or introduce destructive repair/retention behavior without an explicit design. Until a license is selected, this is private owner-controlled development, not an invitation to unlicensed external contributions.
+Use a topic branch and a pull request. Describe the trigger, behavior, tests and compatibility risks. Do not lower quality approval thresholds or introduce destructive repair/retention behavior without an explicit design. Submit only changes you are authorized to share under the [MIT License](LICENSE) and disclose any third-party material and its terms.
