@@ -213,6 +213,9 @@ class HTTPClient:
             size = 0
             head = b""
             deadline = time.monotonic() + MAX_TRANSFER_SECONDS
+            # Prefer one buffered read so the deadline is checked even when a
+            # server does not fill a complete application-size chunk at once.
+            read = getattr(response, 'read1', response.read)
             try:
                 # A stale staging file can predate private defaults. Replace it.
                 temp.unlink(missing_ok=True)
@@ -223,15 +226,15 @@ class HTTPClient:
                         if time.monotonic() >= deadline:
                             raise InvalidMediaError('Media transfer exceeded its time limit')
                         try:
-                            chunk=response.read(128*1024)
+                            chunk=read(128*1024)
                         except (OSError,http.client.HTTPException) as exc:
                             raise TransientTransferError('Media response interrupted ('+type(exc).__name__+')') from exc
                         if not chunk:
                             break
                         if size + len(chunk) > MAX_MEDIA_BYTES:
                             raise InvalidMediaError('Media response exceeds the per-file size limit')
-                        if not head:
-                            head=chunk[:64]
+                        if len(head) < 64:
+                            head+=chunk[:64-len(head)]
                         digest.update(chunk)
                         f.write(chunk)
                         size+=len(chunk)

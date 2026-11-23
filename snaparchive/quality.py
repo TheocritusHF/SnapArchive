@@ -13,7 +13,7 @@ import os
 from .http import DownloadError, atomic_json, validate_url
 from .extract import Media
 from .metadata import sidecar_path
-from .privacy import private_dir, redact_error
+from .privacy import ensure_private_file, private_dir, redact_error
 
 
 def commit_photo_upgrade(archive, item, row, source, candidate, candidate_file,
@@ -187,6 +187,7 @@ def approve_photo(archive, owner, review_dir, key, published_sha256, candidate_s
     private_dir(staging, exist_ok=False)
     try:
         staged = staging / ('candidate'+candidate_file.suffix)
+        ensure_private_file(staged)
         shutil.copyfile(candidate_file, staged)
         candidate = inspect_photo(staged)
         if candidate['sha256'] != candidate_sha256:

@@ -75,6 +75,8 @@ class PrivacyTests(unittest.TestCase):
         client=HTTPClient(delay=(0,0))
         class Response(io.BytesIO):
             headers={}
+            def read1(self, size):
+                return self.read(min(size,2))
         with tempfile.TemporaryDirectory() as temp, patch('snaparchive.http.MAX_MEDIA_BYTES',len(PNG)):
             stem=Path(temp)/'item'
             def consume(data, headers):

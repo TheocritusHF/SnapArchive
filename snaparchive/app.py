@@ -133,6 +133,8 @@ def download_stream(client, item, stem):
         size = files[0].stat().st_size
         with files[0].open("rb") as f:
             digest = hashlib.file_digest(f,"sha256").hexdigest()
+        if os.name == 'posix':
+            files[0].chmod(0o600)
         os.replace(files[0],target)
         return target,size,digest
     except yt_dlp.utils.DownloadError as exc:
