@@ -1,6 +1,12 @@
 # Changes
 
-## 0.6.4 — release hardening candidate
+## Unreleased
+
+- Document the exact download, first-run success checks, persistent Docker storage, independent backup verification, safe diagnostics, upgrades and Discord routing.
+- Clarify the Discord adapter's add/check replies to describe buffered Stories and daily summaries.
+- Reject a nonexistent media root during backup verification, even when an archive has no media records.
+
+## 0.6.4 — published source prerelease
 
 - Give fresh Docker checkouts separate Compose project names, document preserving the existing name on upgrades, and support an optional Linux container UID/GID.
 - Create private archive files and backups without relaxing existing permissions. Add allowlisted `support-report` output for public bug reports.

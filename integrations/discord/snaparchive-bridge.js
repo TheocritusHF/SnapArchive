@@ -66,14 +66,14 @@ export async function handleSnapchat({interaction,config,canManageWatches,scope,
   let result,content;
   if (operation==='add') {
     result=await api('/v1/watch',{method:'POST',body});
-    content=`Watching @${result.username}. Snapchat alerts will go to this channel. Initial checks may take a while; large backfills get one summary.`;
+    content=`Watching @${result.username}. This is the destination for creator alerts. Current Stories use the Story buffer; newly archived Saved Stories and Spotlight contribute to daily summaries.`;
   } else if (operation==='remove') {
     result=await api('/v1/watch',{method:'DELETE',body});
     content=result.removed ? `Removed this server/DM subscription for @${result.username}. Archived files are retained.` : `@${result.username} was not subscribed here.`;
     if (result.still_configured) content+=' This account is also listed in SnapArchive config.json, so its background archiving continues.';
   } else if (operation==='check') {
     result=await api('/v1/check',{method:'POST',body});
-    content=`Check queued for @${result.username}. New Story alerts follow the completed check; new Saved Stories, Spotlight and successful upgrades contribute to daily summaries.`;
+    content=`Check queued for @${result.username}. Current Stories use the Story buffer; newly archived Saved Stories, Spotlight and successful upgrades contribute to daily summaries.`;
   } else if (operation==='list') {
     result=await api('/v1/watch?scope='+encodeURIComponent(context.scope));
     content=result.watches.length ? result.watches.map(w=>`@${w.username} → <#${w.channel_id}>`).join('\n') : 'No Snapchat subscriptions in this server/DM. Use /snapchat add.';

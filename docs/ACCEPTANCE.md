@@ -1,13 +1,13 @@
 # Operator acceptance record
 
-Repository candidate: 0.6.4. The earlier reader repair (2026-11-18.1) restored discovery for two public profiles on the operator's existing Windows installation. The 0.6.3 standalone test below was separate from that repair.
+Published source prerelease: [v0.6.4](https://github.com/TheocritusHF/SnapArchive/releases/tag/v0.6.4), 2026-11-28. The earlier reader repair (2026-11-18.1) restored discovery for two public profiles on the operator's existing Windows installation. The 0.6.3 standalone test below was separate from that repair.
 
 ## Gates for 0.6.4
 
 - [x] Run the clean download, audit and separate-drive restore test on Windows Docker Desktop in an isolated project. Two independent stock project names and mounts were verified separately by Linux Docker CI.
-- [ ] Check regression and Docker smoke jobs on the exact release tag, including non-root Linux data permissions and project isolation.
-- [ ] Verify the exact uploaded ZIP against its checksum and tagged member bytes.
-- [ ] Review GitHub visibility and security reporting settings and confirm the intended use and distribution are authorized before making the repository public.
+- [x] [Regression and Docker smoke passed on the exact release tag](https://github.com/TheocritusHF/SnapArchive/actions/runs/46119147089), including non-root Linux data permissions and project isolation.
+- [x] The uploaded ZIP was downloaded without authentication and matched its SHA-256 sidecar and all 85 tagged files. ZIP SHA-256: `df43dc4a94176685f11d6e3ea27d65e0797ad9e5a0cb6527d0e4c94aaecb73fb`.
+- [x] Public repository and published prerelease were verified without authentication. See [security and private reporting](../SECURITY.md) for current reporting guidance. This verification does not assess authorization for another operator's use.
 
 ## Standalone Windows 0.6.4 test
 

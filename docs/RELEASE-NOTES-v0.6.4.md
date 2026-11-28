@@ -1,4 +1,4 @@
-SnapArchive 0.6.4 is a source prerelease candidate for authorized archiving of media exposed on logged-out public Snapchat profiles. It adds safer local defaults while preserving existing archive identities and files.
+SnapArchive 0.6.4 is a source prerelease for authorized archiving of media exposed on logged-out public Snapchat profiles. It adds safer local defaults while preserving existing archive identities and files.
 
 - Fresh Docker setups receive their own project name. Existing operators should preserve their current Compose project name when upgrading.
 - New archive state and backups use private POSIX modes where supported. Windows and copied backups still depend on the destination's access controls.
@@ -9,4 +9,4 @@ SnapArchive 0.6.4 is a source prerelease candidate for authorized archiving of m
 
 The standalone Windows Docker Desktop test saved and audited three files, then verified the state and media from a copy on a separate drive. Historical coverage remains unverified. The optional Discord adapter and production upgrades are outside that test.
 
-Follow the [README](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/README.md) for a new installation. For upgrades, save a separate backup and review the [backup guide](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/docs/BACKUP-RESTORE.md) and [rollback procedure](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/docs/RELEASING.md). The [acceptance record](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/docs/ACCEPTANCE.md) has the test results.
+Download `SnapArchive-0.6.4.zip` and `SnapArchive-0.6.4.sha256`, then follow the [current installation guide](https://github.com/TheocritusHF/SnapArchive#new-installation-windows--docker-desktop). Existing users should follow the [backup and restore guide](https://github.com/TheocritusHF/SnapArchive/blob/main/docs/BACKUP-RESTORE.md) and the [storage, upgrade and rollback guide](https://github.com/TheocritusHF/SnapArchive/blob/main/docs/UPGRADING.md) before changing their installation. See [acceptance](https://github.com/TheocritusHF/SnapArchive/blob/main/docs/ACCEPTANCE.md) for the release checks. The [original tagged README](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/README.md) remains available.

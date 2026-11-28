@@ -28,6 +28,6 @@ Choose adapter ownership before merging: either a TikTok-owned small v1 client w
 
 ## Deployment and release gates
 
-First finish the standalone private repository and live acceptance. Then refresh the host review if main or local runtime changes. Prepare a draft PR on a feature branch, using optional configuration disabled by default. Run exact-lockfile tests with integration off/on and Docker validation. Preserve creator-channel delivery receipts and dedicated Snapchat Story routing; Saved Stories/Spotlight/upgrades remain quiet daily summaries. Scope and delivery cannot be inferred from a generic /watch platform entry without additional design.
+The standalone SnapArchive prerelease has shipped. Before any new host integration, refresh the host review against its actual deployment version. Prepare a focused PR with optional configuration disabled by default. Run exact-lockfile tests with integration off/on and Docker validation. Preserve creator-channel delivery receipts and dedicated Snapchat Story routing; Saved Stories/Spotlight/upgrades remain quiet daily summaries. Scope and delivery cannot be inferred from a generic `/watch` platform entry without additional design.
 
 This file is a concrete PR plan, not a ready-to-apply production patch. A standalone Discord host, generic multi-platform watch integration and Rewind visibility are separate work.

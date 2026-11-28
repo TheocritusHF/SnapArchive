@@ -11,6 +11,9 @@ Command or action:
 
 Expected and observed behavior:
 
-Share-safe `python -m snaparchive support-report` output and a reproduction with synthetic data if possible:
+Share-safe support report and a reproduction with synthetic data if possible:
 
-Do not upload .env, tokens, cookies, private config, database, backups, media, raw logs, pages, or signed URLs.
+- Docker: `docker compose exec -T snaparchive python -m snaparchive support-report` (`docker compose run --rm --no-deps snaparchive python -m snaparchive support-report` if the worker is stopped).
+- Native: `python -m snaparchive support-report`.
+
+Do not upload `.env`, tokens, cookies, private config, database, backups, media, `doctor`/`status`, raw logs, pages, or signed URLs. For vulnerabilities use the [private reporting instructions](https://github.com/TheocritusHF/SnapArchive/blob/main/SECURITY.md).
