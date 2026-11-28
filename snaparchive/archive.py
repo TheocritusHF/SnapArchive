@@ -7,6 +7,7 @@ import json
 import os
 import sqlite3
 from .metadata import sidecar_candidates
+from .privacy import ensure_private_file, private_dir, private_open
 
 
 def now():
@@ -16,8 +17,8 @@ def now():
 @contextmanager
 def writer_lock(path):
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as f:
+    private_dir(path.parent)
+    with private_open(path, "a+b") as f:
         f.seek(0)
         if not f.read(1):
             f.write(b"0")
@@ -54,7 +55,8 @@ class Archive:
             self.db = sqlite3.connect(uri, uri=True)
             self.db.row_factory = sqlite3.Row
             return
-        self.root.mkdir(parents=True, exist_ok=True)
+        private_dir(self.root)
+        ensure_private_file(self.root / "archive.sqlite3")
         self.db = sqlite3.connect(self.root / "archive.sqlite3")
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")

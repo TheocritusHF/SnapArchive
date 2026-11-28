@@ -6,6 +6,8 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
+from .privacy import private_dir
+
 
 def checked_path(root, path):
     """Reject traversal and symlinks instead of moving files through them."""
@@ -125,7 +127,7 @@ def migrate_sidecars(root, apply=False, stop=None, restore_adjacent=False, progr
                     continue
                 digest = hashlib.sha256(raw).hexdigest()
                 if not existed:
-                    target.parent.mkdir(parents=True, exist_ok=True)
+                    private_dir(target.parent)
                     descriptor, temp_name = tempfile.mkstemp(prefix='.sidecar-', suffix='.tmp', dir=target.parent)
                     temporary = Path(temp_name)
                     with os.fdopen(descriptor, 'wb') as stream:

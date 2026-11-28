@@ -318,6 +318,59 @@ def snowflake(value):
     return value
 
 
+def digest_items(db, channel, batch=None):
+    return db.execute('SELECT event_id,username,upgraded,0 AS saved,0 AS spotlight FROM discord_quality_items WHERE channel_id=? AND batch_id IS ? '
+                      'UNION ALL SELECT event_id,username,0 AS upgraded,saved,spotlight FROM discord_saved_items WHERE channel_id=? AND batch_id IS ? ORDER BY event_id',
+                      (channel,batch,channel,batch)).fetchall()
+
+
+def digest_summary(items):
+    totals={}
+    for item in items:
+        total=totals.setdefault(item['username'],{'upgraded':0,'saved_stories':0,'spotlight':0})
+        total['upgraded']+=item['upgraded']
+        total['saved_stories']+=item['saved']
+        total['spotlight']+=item['spotlight']
+    return {'total_upgraded':sum(total['upgraded'] for total in totals.values()),
+            'total_saved_stories':sum(total['saved_stories'] for total in totals.values()),
+            'total_spotlight':sum(total['spotlight'] for total in totals.values()),
+            'accounts':[{'username':user,**total} for user,total in sorted(totals.items())],
+            'interval_hours':24,'originals_retained':True}
+
+
+def cancel_watch_digests(db, scope, user):
+    """Remove one watch from queued summaries and rebuild unsent batches in place."""
+    affected=set()
+    for table in ('discord_quality_items','discord_saved_items'):
+        selected=f"""FROM {table} AS item
+                     WHERE item.username=? AND item.channel_id IN
+                       (SELECT channel_id FROM discord_quality_windows WHERE scope=?)
+                     AND (item.batch_id IS NULL OR item.batch_id IN
+                       (SELECT id FROM discord_quality_batches WHERE scope=? AND sent_at IS NULL))"""
+        args=(user,scope,scope)
+        affected.update((r[0],r[1]) for r in db.execute('SELECT channel_id,batch_id '+selected,args) if r[1] is not None)
+        db.execute('DELETE '+selected,args)
+    for channel,batch in sorted(affected):
+        items=digest_items(db,channel,batch)
+        summary=digest_summary(items)
+        # Keep an empty tombstone so a stale receipt cannot be reused for a new batch.
+        if not items:
+            summary['cancelled']=True
+        db.execute('UPDATE discord_quality_batches SET body=?,sent_at=? WHERE id=? AND sent_at IS NULL',
+                   (json.dumps(summary),None if items else now(),batch))
+
+
+def reconcile_removed_watch_digests(db):
+    for row in db.execute("""SELECT DISTINCT scope,username FROM (
+          SELECT w.scope,i.username,i.batch_id FROM discord_quality_items i JOIN discord_quality_windows w USING(channel_id)
+          UNION ALL
+          SELECT w.scope,i.username,i.batch_id FROM discord_saved_items i JOIN discord_quality_windows w USING(channel_id)
+        ) AS pending
+        WHERE (batch_id IS NULL OR batch_id IN (SELECT id FROM discord_quality_batches WHERE sent_at IS NULL))
+          AND NOT EXISTS (SELECT 1 FROM discord_watches w WHERE w.scope=pending.scope AND w.username=pending.username)""").fetchall():
+        cancel_watch_digests(db,*row)
+
+
 class Control:
     def __init__(self, root, wake, stop, configured, story_buffer_seconds=10800, runtime=None):
         self.root = Path(root).resolve()
@@ -363,9 +416,11 @@ class Control:
                     return {'username': user, 'watching': True, 'check_queued': True}
                 if method == 'DELETE':
                     removed = db.execute('DELETE FROM discord_watches WHERE scope=? AND username=?', (scope,user)).rowcount
-                    db.execute('DELETE FROM discord_events WHERE scope=? AND username=? AND delivered_at IS NULL', (scope,user))
+                    cancel_watch_digests(db,scope,user)
                     db.execute('DELETE FROM discord_checks WHERE scope=? AND username=? AND completed_at IS NULL', (scope,user))
-                    db.execute('DELETE FROM discord_story_items WHERE scope=? AND username=? AND (batch_id IS NULL OR batch_id NOT IN (SELECT id FROM discord_events))',(scope,user))
+                    db.execute('DELETE FROM discord_story_items WHERE scope=? AND username=? AND (batch_id IS NULL OR batch_id NOT IN (SELECT id FROM discord_events WHERE delivered_at IS NOT NULL))',(scope,user))
+                    # Reserve old event IDs so partially delivered receipts never apply to new watches.
+                    db.execute('UPDATE discord_events SET delivered_at=? WHERE scope=? AND username=? AND delivered_at IS NULL', (now(),scope,user))
                     return {'username': user, 'removed': bool(removed), 'still_configured': user in self.configured}
             if path == '/v1/check' and method == 'POST':
                 scope, user = valid_scope(body.get('scope')), username(body.get('username', ''))
@@ -466,31 +521,28 @@ class Control:
                 db.execute('INSERT OR IGNORE INTO discord_deliveries VALUES(?,?,?)',(event_id,channel,now()))
                 return {'queued':True,'digest_interval_hours':24}
             if path == '/v1/quality-digests' and method == 'GET':
+                if 'only' in query:
+                    choice=query['only']
+                    if len(choice)!=1 or not re.fullmatch(r'[1-9][0-9]{0,17}',choice[0]):
+                        raise ValueError('Invalid digest ID')
+                    row=db.execute('SELECT * FROM discord_quality_batches WHERE id=? AND sent_at IS NULL AND retry_after<=?',
+                                   (int(choice[0]),time.time())).fetchone()
+                    return {'digests':([{'id':row['id'],'channel_id':row['channel_id'],'scope':row['scope'],'body':json.loads(row['body'])}] if row else [])}
                 db.execute('BEGIN IMMEDIATE')
                 timestamp=time.time()
                 for window in db.execute('SELECT * FROM discord_quality_windows WHERE next_due<=?',(timestamp,)).fetchall():
                     channel=window['channel_id']
                     if db.execute('SELECT 1 FROM discord_quality_batches WHERE channel_id=? AND sent_at IS NULL',(channel,)).fetchone():
                         continue
-                    items=db.execute('SELECT event_id,username,upgraded,0 AS saved,0 AS spotlight FROM discord_quality_items WHERE channel_id=? AND batch_id IS NULL UNION ALL SELECT event_id,username,0 AS upgraded,saved,spotlight FROM discord_saved_items WHERE channel_id=? AND batch_id IS NULL ORDER BY event_id',(channel,channel)).fetchall()
+                    items=digest_items(db,channel)
                     if not items:
                         continue
-                    totals={}
-                    for item in items:
-                        total=totals.setdefault(item['username'],{'upgraded':0,'saved_stories':0,'spotlight':0})
-                        total['upgraded']+=item['upgraded']
-                        total['saved_stories']+=item['saved']
-                        total['spotlight']+=item['spotlight']
-                    summary={'total_upgraded':sum(total['upgraded'] for total in totals.values()),
-                             'total_saved_stories':sum(total['saved_stories'] for total in totals.values()),
-                             'total_spotlight':sum(total['spotlight'] for total in totals.values()),
-                             'accounts':[{'username':user,**total} for user,total in sorted(totals.items())],
-                             'interval_hours':24,'originals_retained':True}
+                    summary=digest_summary(items)
                     batch_id=db.execute('INSERT INTO discord_quality_batches(channel_id,scope,body,created_at) VALUES(?,?,?,?)',
                                         (channel,window['scope'],json.dumps(summary),now())).lastrowid
                     db.execute('UPDATE discord_quality_items SET batch_id=? WHERE channel_id=? AND batch_id IS NULL',(batch_id,channel))
                     db.execute('UPDATE discord_saved_items SET batch_id=? WHERE channel_id=? AND batch_id IS NULL',(batch_id,channel))
-                return {'digests':[{'id':r['id'],'channel_id':r['channel_id'],'scope':r['scope'],'body':json.loads(r['body'])}
+                return {'digest_refresh':True,'digests':[{'id':r['id'],'channel_id':r['channel_id'],'scope':r['scope'],'body':json.loads(r['body'])}
                                    for r in db.execute('SELECT * FROM discord_quality_batches WHERE sent_at IS NULL AND retry_after<=? ORDER BY id LIMIT 10',(timestamp,))]}
             if path in {'/v1/quality-ack','/v1/quality-nack'} and method == 'POST':
                 batch_id=body.get('id')
@@ -609,6 +661,8 @@ def enable(archive, wake, stop, configured, story_buffer_seconds=10800, runtime=
     if not token:
         return None
     initialize(archive.db)
+    with archive.db:
+        reconcile_removed_watch_digests(archive.db)
     archive.control_enabled = True
     archive.story_buffer_seconds=story_buffer_seconds
     result = Control(archive.root,wake,stop,configured,story_buffer_seconds,runtime)

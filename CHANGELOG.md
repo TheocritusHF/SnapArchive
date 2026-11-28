@@ -1,5 +1,13 @@
 # Changes
 
+## 0.6.4 — release hardening candidate
+
+- Give fresh Docker checkouts separate Compose project names, document preserving the existing name on upgrades, and support an optional Linux container UID/GID.
+- Create private archive files and backups without relaxing existing permissions. Add allowlisted `support-report` output for public bug reports.
+- Cancel unsent Discord daily summaries when a watch is removed. Preserve other watches, archived files and receipt identities.
+- Bound media transfers and restrict the protocols used by local decoders. Keep the reviewed yt-dlp pin.
+- Require an exact source inventory and audit reachable Git history before packaging.
+
 ## 0.6.3 — public-page compatibility candidate
 
 - Add the MIT license for SnapArchive source and documentation and declare it in the package metadata.

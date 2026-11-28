@@ -87,7 +87,15 @@ def guarded_downloader(client, options):
             request_info.setdefault('http_headers', self._calc_headers(request_info))
             return downloader.download(name, request_info, subtitle)
 
-    return GuardedYDL({**options, 'external_downloader': {'default': 'native'},
+    class QuietLogger:
+        # The caller reports controlled errors. Keep dependency trace/log text
+        # off stdout and stderr because it can contain signed source URLs.
+        def debug(self, message): pass
+        def info(self, message): pass
+        def warning(self, message): pass
+        def error(self, message): pass
+
+    return GuardedYDL({**options, 'logger':QuietLogger(), 'external_downloader': {'default': 'native'},
                        'enable_file_urls': False, 'skip_unavailable_fragments': False,
                        'proxy': '', 'cachedir': False, 'usenetrc': False,
                        'postprocessor_args': {'ffmpeg_i': ['-protocol_whitelist', 'file,pipe']}})

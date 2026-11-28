@@ -19,8 +19,10 @@ import sys
 from . import __version__
 from .archive import Archive, now, writer_lock
 from .extract import ExtractionError, extract, extract_spotlight, page_props, spotlight_link, username
-from .http import DownloadError, HTTPClient, atomic_json, media_extension, validate_url
+from .http import (DownloadError, HTTPClient, InvalidMediaError, MAX_MEDIA_BYTES, MAX_TRANSFER_SECONDS,
+                   atomic_json, media_extension, validate_url)
 from .metadata import sidecar_path
+from .privacy import private_dir, redact_error
 
 DEFAULTS = {"usernames": [], "categories": ["Stories", "SavedStories", "Spotlight"],
             "archive_dir": "./data", "poll_interval_seconds": 900,
@@ -60,8 +62,7 @@ def config(path):
 
 
 def safe_error(exc):
-    # Unexpected exceptions can include a signed media URL or Discord token.
-    return re.sub(r"https?://[^\s\"']+", "[URL omitted]", str(exc))[:500]
+    return redact_error(exc)
 
 
 def snapshot(client, user, categories):
@@ -81,7 +82,7 @@ def check_decodable(path):
     executable = shutil.which("ffprobe")
     if not executable:
         return {"validation": "signature_and_size"}
-    result = subprocess.run([executable, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height:format=duration",
+    result = subprocess.run([executable, "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries", "stream=codec_type,codec_name,width,height:format=duration",
                              "-of", "json", str(path)], capture_output=True, text=True, timeout=60)
     if result.returncode:
         raise DownloadError("ffprobe could not read downloaded media")
@@ -100,19 +101,28 @@ def download_stream(client, item, stem):
     except ImportError:
         raise DownloadError("Stream requires yt-dlp; run the setup script") from None
     staging = stem.parent / ("stream_" + item.key[:32])
-    staging.mkdir(parents=True, exist_ok=True)
+    private_dir(staging)
     client.pace()
+    deadline=time.monotonic()+MAX_TRANSFER_SECONDS
+    def check_budget():
+        if time.monotonic() >= deadline:
+            raise InvalidMediaError('Stream transfer exceeded its time limit')
+        if sum(file.stat().st_size for file in staging.iterdir() if file.is_file()) > MAX_MEDIA_BYTES:
+            raise InvalidMediaError('Stream exceeds the per-file staging limit')
     def progress(_):
         if client.stop and client.stop.is_set():
             raise InterruptedError("Stopping")
+        check_budget()
     try:
         from .streams import guarded_downloader
+        check_budget()
         with guarded_downloader(client, {"quiet": True, "no_warnings": True, "noplaylist": True,
                               "format": "bv*+ba/b", "merge_output_format": "mp4",
                               "outtmpl": str(staging / "media.%(ext)s"), "socket_timeout": client.timeout,
                               "retries": client.retries, "fragment_retries": client.retries,
                               "concurrent_fragment_downloads": 1, "progress_hooks": [progress]}) as ydl:
             ydl.extract_info(item.url, download=True)
+        check_budget()
         files = [p for p in staging.glob("media.*") if p.suffix in {".mp4", ".webm", ".mkv"}]
         if len(files) != 1:
             raise DownloadError("Stream download did not produce one completed file")
@@ -123,6 +133,8 @@ def download_stream(client, item, stem):
         size = files[0].stat().st_size
         with files[0].open("rb") as f:
             digest = hashlib.file_digest(f,"sha256").hexdigest()
+        if os.name == 'posix':
+            files[0].chmod(0o600)
         os.replace(files[0],target)
         return target,size,digest
     except yt_dlp.utils.DownloadError as exc:
@@ -321,6 +333,7 @@ def main(argv=None):
     audit=sub.add_parser("audit",help="Read-only file/hash audit; use --repair to recover/flag damaged state")
     audit.add_argument('--repair',action='store_true',help='Allow upgrade recovery and flag invalid media for rediscovery')
     sub.add_parser("doctor",help="Local configuration/dependency checks, no network")
+    sub.add_parser("support-report",help="Share-safe version and health summary, no paths or accounts")
     sub.add_parser('health',help='Read liveness/readiness and recent worker progress without touching SQLite')
     inspect=sub.add_parser('inspect',help='Read-only database inspection; optionally verify media')
     inspect.add_argument('--files',action='store_true')
@@ -339,6 +352,10 @@ def main(argv=None):
     signal.signal(signal.SIGTERM,lambda *_:stop.set())
     signal.signal(signal.SIGINT,lambda *_:stop.set())
     try:
+        if args.command=='support-report':
+            from .diagnostics import support_report
+            print(json.dumps(support_report(args.config, config),indent=2))
+            return 0
         cfg=config(args.config)
         if args.command=='health':
             from .health import inspect_health

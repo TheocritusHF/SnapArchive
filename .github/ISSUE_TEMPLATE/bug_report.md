@@ -11,6 +11,6 @@ Command or action:
 
 Expected and observed behavior:
 
-Sanitized error and reproduction with synthetic data if possible:
+Share-safe `python -m snaparchive support-report` output and a reproduction with synthetic data if possible:
 
-Do not upload .env, tokens, cookies, private config, database, media, raw pages or signed URLs.
+Do not upload .env, tokens, cookies, private config, database, backups, media, raw logs, pages, or signed URLs.

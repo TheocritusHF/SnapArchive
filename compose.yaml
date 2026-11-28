@@ -1,8 +1,10 @@
-name: snaparchive
 services:
   snaparchive:
     build: .
     restart: unless-stopped
+    user: "${SNAPARCHIVE_CONTAINER_USER:-0:0}"
+    security_opt:
+      - no-new-privileges:true
     init: true
     stop_grace_period: 45s
     healthcheck:

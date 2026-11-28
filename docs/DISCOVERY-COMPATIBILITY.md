@@ -2,7 +2,7 @@
 
 Snapchat public profiles can now use App Router/Flight data instead of the legacy __NEXT_DATA__ block. The old reader fails explicitly on these pages. This repair reads bounded public JSON model/text rows and references without running JavaScript. It selects the verified creator's Story and Spotlight panels and retains the legacy format as well.
 
-The change was reproduced on public profile pages on 2026-11-18. Three bounded profile probes subsequently succeeded, including current Stories, Saved Stories and Spotlight; one temporary current-Story photo passed signature and ffprobe validation. No real archive or Discord notifications were used. Synthetic fixtures cover creator isolation, reference/framing limits, incomplete/invalid responses, stable identity and existing completed-item retention. The installer was rehearsed against actual reviewed 0.6.0 and 0.6.2 source baselines with exact rollback. Windows/Docker deployment still needs operator verification.
+The change was reproduced on public profile pages on 2026-11-18. Three bounded profile probes subsequently succeeded, including current Stories, Saved Stories and Spotlight; one temporary current-Story photo passed signature and ffprobe validation. No real archive or Discord notifications were used in those probes. Synthetic fixtures cover creator isolation, reference/framing limits, incomplete/invalid responses, stable identity and existing completed-item retention. The installer was rehearsed against actual reviewed 0.6.0 and 0.6.2 source baselines with exact rollback. The operator later confirmed the repaired reader in their Windows Docker deployment; see the [acceptance record](ACCEPTANCE.md).
 
 ## Targeted existing-installation repair
 

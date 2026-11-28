@@ -13,6 +13,7 @@ import os
 from .http import DownloadError, atomic_json, validate_url
 from .extract import Media
 from .metadata import sidecar_path
+from .privacy import ensure_private_file, private_dir, redact_error
 
 
 def commit_photo_upgrade(archive, item, row, source, candidate, candidate_file,
@@ -65,7 +66,7 @@ def inspect_photo(path, size=None, digest=None):
     # These trials compare still photos, not previews, animations or video.
     if path.suffix not in {".jpg", ".png", ".webp"}:
         raise DownloadError("Quality candidate is not a supported still image")
-    probe = subprocess.run([shutil.which("ffprobe"), "-v", "error", "-show_entries",
+    probe = subprocess.run([shutil.which("ffprobe"), "-v", "error", "-protocol_whitelist", "file,pipe", "-show_entries",
                             "stream=codec_type,codec_name,width,height", "-of", "json", str(path)],
                            capture_output=True, text=True, timeout=60)
     if probe.returncode:
@@ -92,7 +93,7 @@ def upgrade_photo(archive, client, item):
     source = inspect_photo(archive.root / row['path'])
     source['path'] = row['path']
     staging = archive.root / 'quality-staging' / uuid.uuid4().hex
-    staging.mkdir(parents=True)
+    private_dir(staging, exist_ok=False)
     try:
         try:
             candidate = measure(client,candidate_url,staging/'candidate')
@@ -183,9 +184,10 @@ def approve_photo(archive, owner, review_dir, key, published_sha256, candidate_s
     if not aspect_ok or not larger:
         raise ValueError('Reviewed candidate must be larger with the same aspect ratio')
     staging = archive.root / 'quality-staging' / uuid.uuid4().hex
-    staging.mkdir(parents=True)
+    private_dir(staging, exist_ok=False)
     try:
         staged = staging / ('candidate'+candidate_file.suffix)
+        ensure_private_file(staged)
         shutil.copyfile(candidate_file, staged)
         candidate = inspect_photo(staged)
         if candidate['sha256'] != candidate_sha256:
@@ -236,7 +238,7 @@ def upgrade_saved_photos(archive,client,items,limit=3,retry=False):
         except (DownloadError,OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
             summary['failed']+=1
             archive.record_photo_check(item.key,'failed')
-            print(json.dumps({'key':item.key,'photo_upgrade':'failed','error':re.sub(r'https?://[^\s]+','[URL omitted]',str(exc))[:300]}),flush=True)
+            print(json.dumps({'key':item.key,'photo_upgrade':'failed','error':redact_error(exc)[:300]}),flush=True)
             # Never mark the valid published photo failed because an upgrade failed.
     return summary
 
@@ -247,8 +249,9 @@ def similarity(root, published, candidate):
     # the two branches in different ranges on different FFmpeg builds. Force
     # both comparison frames into the same range; never modify stored images.
     normalize = "in_range=auto:out_range=tv,format=yuv420p,setsar=1"
-    command = [shutil.which("ffmpeg"), "-nostdin", "-v", "info", "-i", str(root / published["path"]),
-               "-i", str(root / candidate["path"]), "-filter_complex",
+    command = [shutil.which("ffmpeg"), "-nostdin", "-v", "info",
+               "-protocol_whitelist", "file,pipe", "-i", str(root / published["path"]),
+               "-protocol_whitelist", "file,pipe", "-i", str(root / candidate["path"]), "-filter_complex",
                f"[0:v]scale=iw:ih:{normalize}[a];[1:v]scale={width}:{height}:flags=lanczos:{normalize}[b];[a][b]ssim",
                "-frames:v", "1", "-f", "null", "-"]
     result = subprocess.run(command, capture_output=True, text=True, timeout=60)
@@ -278,7 +281,7 @@ def quality_trial(client, snapshot, archive_root, limit=3):
             break
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     root = Path(archive_root) / "quality-tests" / snapshot.username / stamp
-    root.mkdir(parents=True, exist_ok=False)
+    private_dir(root, exist_ok=False)
     report = {"username": snapshot.username, "checked_at": datetime.now(timezone.utc).isoformat(),
               "eligible_photos": len({i.key for i, _ in eligible}), "checked": 0,
               "higher_resolution_candidates": 0, "unavailable": 0, "failed": 0,

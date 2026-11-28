@@ -1,6 +1,6 @@
 # SnapArchive
 
-Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotlight. Python, SQLite and Docker; Discord is optional. **0.6.3 is a candidate release.** No claim of complete historical coverage or original-upload quality is made.
+Local archiving for logged-out public Snapchat Stories, Saved Stories and Spotlight. Python, SQLite and Docker; Discord is optional. **0.6.4 is a candidate prerelease.** No claim of complete historical coverage or original-upload quality is made.
 
 ## Features
 
@@ -14,17 +14,21 @@ Existing installations affected by public-page discovery failures can use the [t
 
 ## New installation: Windows + Docker Desktop
 
-Use a **new folder**, not a production project or its data directory. Install Docker Desktop and start it. Open PowerShell in this repository:
+Use a **new folder and a unique Compose project name**, separate from any production project or data directory. Install Docker Desktop and start it. Open PowerShell in the new checkout:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
+if (-not (Test-Path -LiteralPath '.\.env')) {
+    $project = 'snaparchive-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+    "COMPOSE_PROJECT_NAME=$project" | Set-Content -LiteralPath '.\.env' -Encoding ascii
+}
 if (-not (Test-Path -LiteralPath '.\config.json')) {
     Copy-Item -LiteralPath '.\config.example.json' -Destination '.\config.json'
 }
 notepad .\config.json
 ```
 
-Add public usernames to the `usernames` array, for example `["example_creator"]`. This example is illustrative; choose your own account. The default photo-upgrade budget is zero. Save the file, then:
+If you supplied your own `.env`, give it a unique `COMPOSE_PROJECT_NAME` before starting this new install. Keep that name for later commands in the same project. A shell-level `COMPOSE_PROJECT_NAME` or an explicit `-p` takes precedence. Add public usernames to the `usernames` array, for example `["example_creator"]`. The default photo-upgrade budget is zero. Save the file, then:
 
 ```powershell
 docker compose config --quiet
@@ -43,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Worker start failed.' }
 
 Open `data/media` to inspect the saved files. `restart: unless-stopped` restarts an existing container when Docker starts; also enable Docker Desktop's sign-in startup. It cannot run while the PC is asleep/off. Linux/macOS use the same Compose commands with their shell's exit-code checks. Native Python setup is in [docs/SETUP.md](docs/SETUP.md).
 
-**Existing installations:** do not copy this repository over a working archive. Inspect the installed version and source hashes before planning an update. This preparation bundle is a source checkout, not a production installer. Keep existing configuration, data, Compose overrides, subscriptions and tokens.
+**Existing installations:** do not copy this repository over a working archive. Inspect the installed version and source hashes before planning an update. Keep existing configuration, data, Compose overrides, subscriptions and tokens. If an older stock installation used the fixed project name `snaparchive`, preserve that name explicitly in its own `.env` or with `-p snaparchive` when deliberately upgrading that deployment. Do not use that name for your test copy.
 
 ## Native package
 
@@ -61,6 +65,8 @@ docker compose logs --since 10m --tail 30 snaparchive
 
 Configuration reloads between work units. The default discovery interval is 900 seconds. A transfer, FFmpeg operation or server backoff already in progress is not preempted. Do not run a second writer on the same data directory.
 
+To share a version and health summary without watched handles, paths, settings, or raw error strings, run `docker compose exec -T snaparchive python -m snaparchive support-report`. Use `doctor`, `status` and logs locally; their output may contain private details.
+
 ## Documentation
 
 - [Configuration and CLI](docs/CONFIGURATION.md)
@@ -77,4 +83,4 @@ Configuration reloads between work units. The default discovery interval is 900 
 
 SnapArchive's code and documentation are available under the [MIT License](LICENSE). Third-party software retains its own terms; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
-SnapArchive is independent of Snap Inc. Use the archive only for content you are entitled to save. It does not log in or access private accounts.
+SnapArchive is independent of Snap Inc. It does not log in or access private accounts. Public availability and this software license do not grant permission to automate access or copy content. Review [Snap's Terms of Service](https://www.snap.com/terms) and use the tool only where you have authorization for both the automated access and the content.

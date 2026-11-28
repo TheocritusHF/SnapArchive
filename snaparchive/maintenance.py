@@ -11,6 +11,7 @@ import subprocess
 from . import __version__
 from .archive import now
 from .http import atomic_json
+from .privacy import ensure_private_file, private_dir
 
 REQUIRED={'media','placements','runs','photo_upgrades','photo_quality_checks','outbox'}
 
@@ -88,7 +89,7 @@ def verify_files(root,refs,deep=False,progress=None):
             if deep:
                 if not shutil.which('ffmpeg'):
                     raise ValueError('Deep inspection requires FFmpeg')
-                decoded=subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(path),'-f','null','-'],capture_output=True,timeout=300)
+                decoded=subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-protocol_whitelist','file,pipe','-i',str(path),'-f','null','-'],capture_output=True,timeout=300)
                 if decoded.returncode:
                     raise ValueError('full media decode failed')
         except (OSError,ValueError,subprocess.SubprocessError) as error:
@@ -108,8 +109,9 @@ def backup(root,destination,config_path=None):
     root,destination=Path(root).resolve(),Path(destination).resolve()
     if destination.exists():
         raise ValueError('Backup destination must be a new folder')
-    destination.mkdir(parents=True)
+    private_dir(destination, exist_ok=False)
     target=destination/'archive.sqlite3'
+    ensure_private_file(target)
     with closing(connect(root/'archive.sqlite3')) as source, closing(sqlite3.connect(target)) as snapshot:
         source.backup(snapshot,pages=256,sleep=.05)
     info=database_info(target)
@@ -119,6 +121,7 @@ def backup(root,destination,config_path=None):
     config_hash=None
     if config_path:
         copied=destination/'config.reference.json'
+        ensure_private_file(copied)
         shutil.copyfile(config_path,copied)
         with copied.open('rb') as stream:
             config_hash=hashlib.file_digest(stream,'sha256').hexdigest()
