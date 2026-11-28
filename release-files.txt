@@ -33,6 +33,7 @@ docs/RELEASE-NOTES-v0.6.4.md
 docs/RELEASING.md
 docs/SETUP.md
 docs/TIKTOK-INTEGRATION.md
+docs/UPGRADING.md
 integrations/discord/README.md
 integrations/discord/package.json
 integrations/discord/snaparchive-bridge.js

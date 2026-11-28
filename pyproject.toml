@@ -12,6 +12,11 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["yt-dlp==2026.8.19"]
 
+[project.urls]
+Source = "https://github.com/TheocritusHF/SnapArchive"
+Documentation = "https://github.com/TheocritusHF/SnapArchive#readme"
+Issues = "https://github.com/TheocritusHF/SnapArchive/issues"
+
 [project.scripts]
 snaparchive = "snaparchive.app:main"
 

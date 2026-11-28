@@ -136,6 +136,8 @@ def backup(root,destination,config_path=None):
 
 def verify_backup(folder,media_root=None,sample=0):
     folder=Path(folder).resolve()
+    if media_root is not None and not Path(media_root).is_dir():
+        raise ValueError('Media root must be an existing directory')
     manifest=json.loads((folder/'manifest.json').read_text())
     if not isinstance(manifest,dict) or manifest.get('format') not in {'snaparchive-state-backup-v1','snaparchive-state-backup-v2'} or manifest.get('media_included') is not False:
         raise ValueError('Unsupported backup manifest')

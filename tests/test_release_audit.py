@@ -14,6 +14,15 @@ from test_repository_tools import check_repository
 
 
 class ReleaseAuditTests(unittest.TestCase):
+    def test_empty_snapshot_cannot_verify_a_missing_media_root(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);data=root/'data';archive=Archive(data);archive.close()
+            target=root/'snapshot';backup(data,target)
+            with self.assertRaisesRegex(ValueError,'existing directory'):
+                verify_backup(target,root/'missing-copy')
+            self.assertEqual(verify_backup(target,data)['media_files_checked'],0)
+            self.assertEqual(verify_backup(target)['mode'],'state_only')
+
     def test_backup_verifier_rejects_changed_configuration_reference(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);state=root/'data';a=Archive(state);a.close()

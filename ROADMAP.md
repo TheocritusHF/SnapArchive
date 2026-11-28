@@ -1,11 +1,10 @@
 # Roadmap
 
-## Before first public release
+## First public prerelease
 
-- Owner chooses project license and verifies permission for all included source.
-- Confirm current Story attachments, daily saved/quality summaries, restart continuity and copied-backup verification on the deployed Windows archive.
-- Run GitHub CI and Docker smoke build from the new remote repository; inspect the first clean release artifact.
-- Review candidate streaming restrictions on exposed public HLS when such a source is available. No guessed quality endpoints.
+[v0.6.4 is published under MIT](https://github.com/TheocritusHF/SnapArchive/releases/tag/v0.6.4). Exact-tag CI, source ZIP verification, and an isolated Windows download and copied-backup rehearsal are recorded in [acceptance](docs/ACCEPTANCE.md).
+
+Separate operator qualification still covers live Discord Story attachments, daily summaries, restart continuity, production backup coverage, and bounded public HLS cases when an authorized sample is available. The standalone release makes no claim about a specific deployed host.
 
 ## Next product work
 
