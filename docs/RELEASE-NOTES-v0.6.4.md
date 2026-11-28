@@ -7,4 +7,6 @@ SnapArchive 0.6.4 is a source prerelease candidate for authorized archiving of m
 - Media transfers are bounded, and local decoders use a restricted protocol list. No runtime dependency pin was changed.
 - The source ZIP uses an explicit file inventory and the release checks scan reachable Git history.
 
-Follow the [README](../README.md) for a new installation and the [backup guide](BACKUP-RESTORE.md) before changing an existing install. See [operator acceptance](ACCEPTANCE.md) for validation status. Existing production installs need a separate, deliberate rollout.
+The standalone Windows Docker Desktop test saved and audited three files, then verified the state and media from a copy on a separate drive. Historical coverage remains unverified. The optional Discord adapter and production upgrades are outside that test.
+
+Follow the [README](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/README.md) for a new installation. For upgrades, save a separate backup and review the [backup guide](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/docs/BACKUP-RESTORE.md) and [rollback procedure](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/docs/RELEASING.md). The [acceptance record](https://github.com/TheocritusHF/SnapArchive/blob/v0.6.4/docs/ACCEPTANCE.md) has the test results.

@@ -4,9 +4,20 @@ Repository candidate: 0.6.4. The earlier reader repair (2026-11-18.1) restored d
 
 ## Gates for 0.6.4
 
-- [ ] Run the clean download, audit and separate-drive restore test on Windows Docker Desktop against the final candidate, using the README defaults. Start two uniquely named test checkouts if possible and verify they point to separate data folders.
+- [x] Run the clean download, audit and separate-drive restore test on Windows Docker Desktop in an isolated project. Two independent stock project names and mounts were verified separately by Linux Docker CI.
 - [ ] Check regression and Docker smoke jobs on the exact release tag, including non-root Linux data permissions and project isolation.
-- [ ] Verify the exact uploaded ZIP against its checksum and tagged member bytes. Review the current GitHub visibility and reporting settings, and decide whether the intended use is authorized for publication.
+- [ ] Verify the exact uploaded ZIP against its checksum and tagged member bytes.
+- [ ] Review GitHub visibility and security reporting settings and confirm the intended use and distribution are authorized before making the repository public.
+
+## Standalone Windows 0.6.4 test
+
+On 2026-11-28 the operator tested `7cea4ab610ccb4ae127705e6c94d6e828cceb658` with a fresh archive in a uniquely named Docker Desktop project. The source tree was identical when merged in [PR #8](https://github.com/TheocritusHF/SnapArchive/pull/8). The regression and Docker smoke jobs passed on [merged main](https://github.com/TheocritusHF/SnapArchive/actions/runs/46117026484), including isolation of two stock checkouts and private SQLite permissions on a non-root Linux mount.
+
+- [x] Build and bounded download: discovery succeeded, three files saved, zero download failures. The result was partial because of the download limit and unverified history coverage.
+- [x] Read-only audit: SQLite integrity OK; three referenced files checked, zero invalid files, no originals in this sample.
+- [x] Restore verification from a separate-drive copy: v2 state snapshot and media; configuration verified, SQLite integrity OK, three media files matched, no writer started or notifications sent.
+
+This test used an isolated archive. It did not test a production migration, historical completeness, or live Discord delivery.
 
 ## Standalone Windows source prerelease
 
