@@ -15,6 +15,8 @@ import time
 
 from .archive import now
 from .extract import username
+from .http import PUBLIC_PROFILE_HOST
+from .scheduler import active_profile_pause
 
 ATTACHMENT_LIMIT = 20 * 1024 * 1024
 MESSAGE_ATTACHMENT_BUDGET = 24 * 1024 * 1024
@@ -437,6 +439,15 @@ class Control:
             if path == '/v1/status' and method == 'GET':
                 scope = valid_scope(query.get('scope', [''])[0])
                 watches = db.execute('SELECT username FROM discord_watches WHERE scope=? ORDER BY username', (scope,)).fetchall()
+                worker_tables={r[0] for r in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('worker_accounts','worker_tasks','worker_access_pauses')")}
+                health=self.runtime.snapshot() if self.runtime else {'state':'untracked'}
+                retry_at=active_profile_pause(db,time.time()) if 'worker_access_pauses' in worker_tables else None
+                last_success=db.execute('SELECT MAX(last_discovery) FROM worker_accounts').fetchone()[0] if 'worker_accounts' in worker_tables else None
+                discovery_access={'paused':retry_at is not None,
+                                  'last_successful_discovery':last_success or health.get('last_successful_discovery')}
+                if retry_at is not None:
+                    discovery_access.update(host=PUBLIC_PROFILE_HOST,http_status=403,retry_at=retry_at)
                 result = []
                 for watch in watches:
                     user = watch[0]
@@ -447,8 +458,9 @@ class Control:
                     if last and last['summary']:
                         details=json.loads(last['summary'])
                         result[-1].update(discovery=details.get('discovery'),history=details.get('history'),downloads=details.get('downloads'))
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='worker_tasks'").fetchone():
+                    if 'worker_tasks' in worker_tables:
                         result[-1]['work_queue']=[dict(r) for r in db.execute('SELECT kind,COUNT(*) AS count FROM worker_tasks WHERE username=? GROUP BY kind',(user,))]
+                    if 'worker_accounts' in worker_tables:
                         scheduled=db.execute('SELECT last_discovery,last_error,next_due,snapshot FROM worker_accounts WHERE username=?',(user,)).fetchone()
                         if scheduled:
                             result[-1]['next_discovery_at']=scheduled['next_due']
@@ -462,7 +474,7 @@ class Control:
                     oldest=db.execute('SELECT MIN(downloaded_at) FROM discord_story_items WHERE scope=? AND username=? AND batch_id IS NULL',(scope,user)).fetchone()[0]
                     result[-1]['oldest_story_due_at']=oldest+self.story_buffer_seconds if oldest is not None else None
                 return {'watcher_running': not self.stop.is_set(), 'accounts':result,
-                        'worker_health':self.runtime.snapshot() if self.runtime else {'state':'untracked'},
+                        'worker_health':health,'discovery_access':discovery_access,
                         'story_buffer_seconds':self.story_buffer_seconds,
                         'buffered_story_items':db.execute('SELECT COUNT(*) FROM discord_story_items WHERE scope=? AND batch_id IS NULL',(scope,)).fetchone()[0],
                         'queued_quality_upgrades':db.execute('SELECT COALESCE(SUM(upgraded),0) FROM (SELECT i.event_id,MAX(i.upgraded) AS upgraded FROM discord_quality_items i JOIN discord_quality_windows w ON w.channel_id=i.channel_id LEFT JOIN discord_quality_batches b ON b.id=i.batch_id WHERE w.scope=? AND (i.batch_id IS NULL OR b.sent_at IS NULL) GROUP BY i.event_id)',(scope,)).fetchone()[0],

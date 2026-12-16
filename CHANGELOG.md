@@ -1,7 +1,9 @@
 # Changes
 
-## Unreleased
+## 0.6.5 — release candidate
 
+- Identify public page requests as SnapArchive. When the public profile host returns HTTP 403, the default worker pauses network work across accounts for at least an hour and keeps the pause across restarts. A diagnostic probe stops without testing further accounts.
+- Show the discovery pause, earliest retry, and last successful discovery in Discord status separately from worker liveness. The status reply does not change notifications or routing.
 - Document the exact download, first-run success checks, persistent Docker storage, independent backup verification, safe diagnostics, upgrades and Discord routing.
 - Clarify the Discord adapter's add/check replies to describe buffered Stories and daily summaries.
 - Reject a nonexistent media root during backup verification, even when an archive has no media records.

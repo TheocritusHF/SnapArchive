@@ -15,6 +15,8 @@ from snaparchive.archive import Archive, now
 from snaparchive.control import Control, accounts, initialize
 from snaparchive.app import main
 from snaparchive.extract import extract
+from snaparchive.http import PUBLIC_PROFILE_HOST
+from snaparchive.scheduler import SCHEMA as WORKER_SCHEMA
 from test_snaparchive import PNG, props
 
 BRIDGE=Path(__file__).resolve().parents[1]/'integrations/discord/snaparchive-bridge.js'
@@ -42,6 +44,25 @@ class ControlTests(unittest.TestCase):
 
     def events(self):
         return self.control.dispatch('GET','/v1/events',{}, {})['events']
+
+    def test_access_status_uses_persisted_pause_and_success_without_leaking_accounts(self):
+        self.add()
+        status=lambda: self.control.dispatch('GET','/v1/status',{'scope':['guild:123']},{})
+        self.assertEqual(status()['discovery_access'],{'paused':False,'last_successful_discovery':None})
+        db=self.archive.db
+        db.executescript(WORKER_SCHEMA)
+        last='2026-12-16T18:00:00+00:00'
+        with db:
+            db.execute('INSERT INTO worker_accounts(username,last_discovery) VALUES(?,?)',('other-scope',last))
+            db.execute('INSERT INTO worker_access_pauses VALUES(?,?)',(PUBLIC_PROFILE_HOST,9000))
+        with patch('snaparchive.control.time.time',return_value=8000):
+            report=status()
+            self.assertTrue(report['watcher_running'])
+            self.assertEqual(report['discovery_access'],{
+                'paused':True,'last_successful_discovery':last,'host':PUBLIC_PROFILE_HOST,'http_status':403,'retry_at':9000})
+            self.assertEqual([a['username'] for a in report['accounts']],['tester'])
+        with patch('snaparchive.control.time.time',return_value=9000):
+            self.assertEqual(status()['discovery_access'],{'paused':False,'last_successful_discovery':last})
 
     def finish_fixture(self, downloaded=0,failed=0,status='partial',count=0):
         rid=self.archive.start_run('tester')

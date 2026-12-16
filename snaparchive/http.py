@@ -16,10 +16,13 @@ import io
 import math
 import tempfile
 
+from . import __version__
 from .privacy import private_dir, private_open
 
 MAX_MEDIA_BYTES = 512 * 1024 * 1024
 MAX_TRANSFER_SECONDS = 300
+PUBLIC_PAGE_USER_AGENT = f"SnapArchive/{__version__} (+https://github.com/TheocritusHF/SnapArchive)"
+PUBLIC_PROFILE_HOST = "www.snapchat.com"
 
 
 class DownloadError(RuntimeError):
@@ -48,6 +51,14 @@ class SourceUnavailable(DownloadError):
 
 class RateLimited(DownloadError):
     kind='rate_limited'
+
+
+class PublicProfileAccessDenied(DownloadError):
+    kind = 'access_denied'
+
+    def __init__(self, retry_after=0, attempts=1):
+        super().__init__(f"HTTP 403 from {PUBLIC_PROFILE_HOST}", attempts=attempts)
+        self.retry_after = max(3600, retry_after)
 
 
 class SafeRedirect(HTTPRedirectHandler):
@@ -130,13 +141,16 @@ class HTTPClient:
             self.sleep(delay)
         self.last_request = time.monotonic()
 
-    def request(self, url, consume):
+    def request(self, url, consume, *, public_page=False):
         validate_url(url)
+        # Public page requests identify this client. Keep the existing media
+        # transfer path separate from this discovery-only change.
+        user_agent = PUBLIC_PAGE_USER_AGENT if public_page else "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         for attempt in range(self.retries):
             self.pace()
             self.report('request',attempt=attempt+1,expected_until=time.time()+self.timeout+5)
             try:
-                with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                with urlopen(Request(url, headers={"User-Agent": user_agent,
                                                   "Accept-Encoding": "identity"}), timeout=self.timeout) as response:
                     validate_url(response.url)
                     return consume(response)
@@ -155,6 +169,8 @@ class HTTPClient:
                         except (ValueError, TypeError):
                             pass
                 exc.close()
+                if code == 403 and public_page and urlsplit(exc.geturl() or url).hostname == PUBLIC_PROFILE_HOST:
+                    raise PublicProfileAccessDenied(wait, attempts=attempt+1) from None
                 if code not in {429, 500, 502, 503, 504} or attempt + 1 == self.retries:
                     error=SourceUnavailable if code in {404,410} else RateLimited if code==429 else TransientTransferError if code>=500 else DownloadError
                     raise error(f"HTTP {code} from {urlsplit(url).hostname}",attempts=attempt+1) from None
@@ -192,7 +208,7 @@ class HTTPClient:
                 return raw.decode("utf-8")
             except UnicodeError:
                 raise InvalidMediaError('Public page response is not valid UTF-8') from None
-        return self.request(url, read)
+        return self.request(url, read, public_page=True)
 
     def download(self, url, stem):
         stem = Path(stem)

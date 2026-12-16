@@ -30,6 +30,7 @@ docs/LICENSE-DECISION.md
 docs/LIMITATIONS.md
 docs/RELEASE-NOTES-v0.6.3.md
 docs/RELEASE-NOTES-v0.6.4.md
+docs/RELEASE-NOTES-v0.6.5.md
 docs/RELEASING.md
 docs/SETUP.md
 docs/TIKTOK-INTEGRATION.md

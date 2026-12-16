@@ -75,6 +75,26 @@ test('list and status requests are scoped',async()=>{
     assert.match(path,/scope=guild%3A123/);
   }
 });
+test('status distinguishes a live worker from refused discovery and shows the retry floor',async()=>{
+  const i=interaction('status');
+  await handleSnapchat({interaction:i,config:{},canManageWatches:()=>true,scope,api:async()=>({
+    watcher_running:true,pending_notifications:2,accounts:[],worker_health:{state:'access_paused',healthy:true},
+    discovery_access:{paused:true,http_status:403,retry_at:1797462000,last_successful_discovery:'2026-12-16T18:00:00+00:00'},
+  })});
+  const reply=i.replies.at(-1).content;
+  assert.match(reply,/worker: running\. Pending alerts: 2/);
+  assert.match(reply,/discovery paused \(HTTP 403\)\. Next attempt no earlier than <t:1797462000:R>/);
+  assert.match(reply,/Last successful Snapchat discovery: <t:\d+:R>/);
+});
+test('status does not show an expired pause from stale worker progress',async()=>{
+  const i=interaction('status');
+  await handleSnapchat({interaction:i,config:{},canManageWatches:()=>true,scope,api:async()=>({
+    watcher_running:true,pending_notifications:0,accounts:[],worker_health:{state:'access_paused',next_due:100},
+    discovery_access:{paused:false,last_successful_discovery:null},
+  })});
+  assert.doesNotMatch(i.replies.at(-1).content,/paused/);
+  assert.match(i.replies.at(-1).content,/none recorded/);
+});
 test('status shows per-account held stories and the configured timer',async()=>{
   for (const [seconds,label] of [[1800,'30 minutes'],[3600,'1 hour'],[10800,'3 hours']]) {
     const i=interaction('status');

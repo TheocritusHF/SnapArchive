@@ -11,7 +11,7 @@ from . import __version__
 from .http import atomic_json
 from .privacy import redact_error
 
-SUPPORT_STATES = frozenset('startup starting waiting ready working stopped unresponsive stalled unavailable recovery discovery discovery_complete transfer stream_request request pacing backoff download photo_upgrade work_complete account_check'.split())
+SUPPORT_STATES = frozenset('startup starting waiting ready working stopped unresponsive stalled unavailable recovery discovery discovery_complete transfer stream_request request pacing backoff access_paused download photo_upgrade work_complete account_check'.split())
 
 
 def support_report(path, load_config):
