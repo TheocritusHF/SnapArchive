@@ -272,6 +272,12 @@ export function formatSnapchatAccount(a) {
   if (!a.discovery) return `${base}; last check ${a.last_run?.status || 'not checked'}${a.last_run?.finished_at ? ' ('+a.last_run.finished_at+')' : ''}${a.buffered_stories ? '; '+a.buffered_stories+' Story items buffered' : ''}`;
   const parts = [base, `discovery ${a.discovery.outcome}`];
   if (a.history?.complete === false) parts.push('history coverage limited');
+  const unavailable=a.history?.unavailable_story_playback;
+  if (unavailable?.Stories>0) parts.push('current Story playback unavailable');
+  if (unavailable?.SavedStories>0) {
+    const count=unavailable.SavedStories;
+    parts.push(`playback unavailable for ${count} Saved Story ${count===1?'collection':'collections'}`);
+  }
   if (a.downloads?.outcome==='not_started') parts.push('downloads not started');
   else if (a.downloads) parts.push(`${a.downloads.failed || 0} download failures`);
   if (a.last_run?.status==='failed' && a.discovery.outcome!=='failed') parts.push('last account check failed; see logs');

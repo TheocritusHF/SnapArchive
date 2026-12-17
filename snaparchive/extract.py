@@ -264,12 +264,19 @@ class Snapshot:
     coverage: str = "public_page_snapshot"
 
     def summary(self):
+        history = {"complete":False,"scope":self.coverage,
+                   "pagination_verified":False,"cursors_exposed":{k:bool(v) for k,v in self.cursors.items()}}
+        gaps = {category:self.counts[key] for category,key in STORY_PLAYBACK_COUNTS.items() if self.counts.get(key,0)}
+        if gaps:
+            history["unavailable_story_playback"] = gaps
         return {"username": self.username, "counts": self.counts,
                 "coverage": self.coverage, "has_more": {k: bool(v) for k, v in self.cursors.items()},
                 "warnings": self.warnings,
                 "discovery": {"outcome":"succeeded"},
-                "history": {"complete":False,"scope":self.coverage,
-                            "pagination_verified":False,"cursors_exposed":{k:bool(v) for k,v in self.cursors.items()}}}
+                "history": history}
+
+
+STORY_PLAYBACK_COUNTS = {'Stories': 'unavailable_story_entries', 'SavedStories': 'unavailable_saved_story_entries'}
 
 
 def extract(props, requested_username, categories=("Stories", "SavedStories", "Spotlight")):
@@ -288,6 +295,13 @@ def extract(props, requested_username, categories=("Stories", "SavedStories", "S
               "spotlight_entries": len(props.get("spotlightHighlights") or []), "unavailable_spotlight_entries": 0}
     items = []
     warnings = list(props.get('_snaparchive_warnings') or [])
+    gaps = props.get('_snaparchive_unavailable_story_playback')
+    if props.get('_snaparchive_page_format') == 'public_app_router' and isinstance(gaps,dict):
+        for category,key in STORY_PLAYBACK_COUNTS.items():
+            count = gaps.get(category)
+            if category in categories and type(count) is int and count > 0:
+                counts[key] = count
+                warnings.append(f"{category}: {count} listed App Router entries have no readable public playback")
     metadata = {}
     for row in props.get("spotlightStoryMetadata") or []:
         if not isinstance(row, dict):

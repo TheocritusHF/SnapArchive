@@ -26,6 +26,8 @@ New event fields `discovery` and `downloads` are additive. Updated adapters labe
 
 In 0.6.5, `/v1/status` adds `discovery_access` alongside `worker_health`. It has `paused` and `last_successful_discovery` (UTC ISO timestamp or null). An active pause also has `host`, `http_status` and `retry_at` (Unix seconds, earliest next attempt). It describes worker-wide access without naming accounts outside the requested scope. A live worker can still have discovery paused; an expired pause does not establish that discovery recovered.
 
+An App Router snapshot with listed but unreadable Story playback reports counts by requested category under `history.unavailable_story_playback`. `Stories` counts the current Story tile; `SavedStories` counts affected collections. The rest of the verified snapshot remains usable.
+
 When the digest list includes `digest_refresh: true`, the bridge can call `GET /v1/quality-digests?only=ID` just before sending. The response has an empty digest list if the batch is no longer pending or was cancelled after a watch was removed. This reduces stale delivery but cannot recall a message Discord already received.
 
 This document describes the current implementation, not an exactly-once delivery guarantee. Tests use fake Discord channels and local HTTP fixtures; live destination checks remain operator work.
