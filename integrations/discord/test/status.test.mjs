@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {formatSnapchatAccount} from '../snaparchive-bridge.js';
 
+test('Status shows which Story playback is unavailable without implying discovery failed',()=>{
+  const text=formatSnapchatAccount({username:'tester',archived:10,discovery:{outcome:'succeeded'},
+    history:{complete:false,unavailable_story_playback:{Stories:1,SavedStories:2}}});
+  assert.match(text,/discovery succeeded/);
+  assert.match(text,/current Story playback unavailable/);
+  assert.match(text,/playback unavailable for 2 Saved Story collections/);
+});
+
 test('Snapchat status separates history limits, failures, pending work and buffered Stories',()=>{
   const message=formatSnapchatAccount({username:'tester',archived:100,
     discovery:{outcome:'succeeded'},history:{complete:false},downloads:{failed:0},

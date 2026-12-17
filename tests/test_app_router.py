@@ -213,6 +213,42 @@ class AppRouterTests(unittest.TestCase):
         a['3'][3]['items'][0]['tile']['href'] = '/spotlight/' + CLIP
         with self.assertRaises(ExtractionError): parsed(a)
 
+    def test_unreadable_current_story_playback_keeps_verified_saved_story_and_spotlight(self):
+        for value in (None, '$undefined', '$L5', False, ['unsupported']):
+            changed = models()
+            changed['5'] = None
+            changed['2'][3]['items'][0]['playback'] = value
+            with self.subTest(value=value):
+                result = parsed(changed)
+                self.assertEqual([i.category for i in result.items], ['SavedStories', 'Spotlight'])
+                summary = result.summary()
+                self.assertFalse(summary['history']['complete'])
+                self.assertEqual(summary['history']['unavailable_story_playback'], {'Stories': 1})
+                self.assertTrue(any('no readable public playback' in w for w in summary['warnings']))
+
+    def test_missing_saved_playback_is_counted_but_only_for_requested_categories(self):
+        changed = models()
+        changed['2'][3]['items'][1].pop('playback')
+        result = parsed(changed)
+        self.assertEqual([i.category for i in result.items], ['Stories', 'Spotlight'])
+        self.assertEqual(result.counts['saved_collections'], 1)
+        self.assertEqual(result.counts['SavedStories'], 0)
+        self.assertEqual(result.summary()['history']['unavailable_story_playback'], {'SavedStories': 1})
+        stories = extract(page_props(flight_html(changed)), 'tester', ('Stories',))
+        self.assertNotIn('unavailable_story_playback', stories.summary()['history'])
+
+    def test_unreadable_playback_cannot_hide_wrong_owner_or_duplicate_story(self):
+        for wrong_owner in (True, False):
+            changed = models()
+            rows = changed['2'][3]['items']
+            rows[0]['playback'] = None
+            if wrong_owner:
+                rows[0]['tile']['href'] = '/@other/' + LIVE
+            else:
+                rows[1] = story(True)
+            with self.subTest(wrong_owner=wrong_owner), self.assertRaises(ExtractionError):
+                parsed(changed)
+
     def test_null_or_blank_spotlight_media_stays_unavailable(self):
         for src in ['', None, '$undefined']:
             a = models(); a['3'][3]['items'][0]['playback']['video']['videoUrl'] = src

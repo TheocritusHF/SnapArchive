@@ -19,7 +19,7 @@ import sys
 from . import __version__
 from .archive import Archive, now, writer_lock
 from .extract import ExtractionError, extract, extract_spotlight, page_props, spotlight_link, username
-from .http import (DownloadError, HTTPClient, InvalidMediaError, MAX_MEDIA_BYTES, MAX_TRANSFER_SECONDS,
+from .http import (DownloadError, HTTPClient, InvalidMediaError, PublicProfileAccessDenied, MAX_MEDIA_BYTES, MAX_TRANSFER_SECONDS,
                    atomic_json, media_extension, validate_url)
 from .metadata import sidecar_path
 from .privacy import private_dir, redact_error
@@ -434,6 +434,8 @@ def main(argv=None):
                 except (DownloadError,ExtractionError) as exc:
                     failed=True
                     print(json.dumps({"username":user,"error":safe_error(exc)}))
+                    if isinstance(exc,PublicProfileAccessDenied):
+                        break  # Do not test another profile after the site refuses access.
             return 1 if failed else 0
         if args.command=="status":
             if not (cfg["archive_dir"] / "archive.sqlite3").exists():

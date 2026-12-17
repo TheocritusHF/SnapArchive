@@ -205,6 +205,7 @@ def profile_props(chunks):
               'story': None, 'curatedHighlights': [], 'spotlightHighlights': [],
               'curatedHighlightsCursor': '', 'spotlightHighlightsCursor': '',
               '_snaparchive_page_format': 'public_app_router',
+              '_snaparchive_unavailable_story_playback': {'Stories': 0, 'SavedStories': 0},
               '_snaparchive_warnings': ['Public App Router snapshot; historical pagination is unverified.',
                   'App Router Story playback does not expose per-Snap publication times; newly saved Story files may be undated.']}
     seen = set()
@@ -226,7 +227,6 @@ def profile_props(chunks):
             href = _path(flight.text(tile.get('href'), 'content link'))
             expected = re.escape(handle)
             if tab == 'stories':
-                playback = flight.obj(playback, 'Story playback')
                 match = re.fullmatch('/@' + expected + r'/highlight/([A-Za-z0-9_-]{1,128})', href, re.I)
                 live = re.fullmatch('/@' + expected + r'/([A-Za-z0-9_-]{16,256})', href, re.I)
                 if kind == 'story' and match:
@@ -235,6 +235,17 @@ def profile_props(chunks):
                     category, collection = 'Stories', 'current'
                 else:
                     raise ExtractionError('App Router Story link/type does not identify the profile owner')
+                ident = (category, collection)
+                if ident in seen:
+                    raise ExtractionError('App Router Story collection is duplicated')
+                seen.add(ident)
+                if not isinstance(playback, dict):
+                    # An owner-verified tile can be listed without a readable
+                    # playback object. Do not infer URLs or discard other tiles.
+                    result['_snaparchive_unavailable_story_playback'][category] += 1
+                    if category == 'SavedStories':
+                        result['curatedHighlights'].append({'highlightId': {'value': collection}, 'snapList': []})
+                    continue
                 if flight.resolve(playback.get('kind')) != 'story':
                     raise ExtractionError('App Router Story playback type changed')
                 sequence = flight.obj(playback.get('sequence'), 'Story sequence')
@@ -251,13 +262,7 @@ def profile_props(chunks):
                     snaps.append({'snapUrls': {'mediaUrl': src}, 'snapMediaType': 0 if media_kind == 'image' else 1})
                 story = {'storyTitle': flight.text(playback.get('title'), 'Story title', optional=True),
                          'snapList': snaps, 'highlightId': {'value': collection}}
-                ident = (category, collection)
-                if ident in seen:
-                    raise ExtractionError('App Router Story collection is duplicated')
-                seen.add(ident)
                 if category == 'Stories':
-                    if result['story'] is not None:
-                        raise ExtractionError('App Router current Story is ambiguous')
                     result['story'] = story
                 else:
                     result['curatedHighlights'].append(story)
