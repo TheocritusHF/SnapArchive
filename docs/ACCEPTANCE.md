@@ -2,6 +2,14 @@
 
 Published source prerelease: [v0.6.4](https://github.com/TheocritusHF/SnapArchive/releases/tag/v0.6.4), 2026-11-28. The earlier reader repair (2026-11-18.1) restored discovery for two public profiles on the operator's existing Windows installation. The 0.6.3 standalone test below was separate from that repair.
 
+## Gates for 0.6.5
+
+An isolated predecessor build restored live discovery for the operator, and the operator's fallback archive state passed restore verification. This is prior evidence for the transport fix, not acceptance of the exact release candidate.
+
+- [ ] Confirm regression and Docker smoke on the reviewed GitHub commit.
+- [ ] Rehearse on Windows Docker Desktop with a fresh archive: authorized live discovery, a bounded download, and audit and copied-backup verification.
+- [ ] Inspect the exact draft assets and verify the uploaded ZIP against the release tag before publishing.
+
 ## Gates for 0.6.4
 
 - [x] Run the clean download, audit and separate-drive restore test on Windows Docker Desktop in an isolated project. Two independent stock project names and mounts were verified separately by Linux Docker CI.

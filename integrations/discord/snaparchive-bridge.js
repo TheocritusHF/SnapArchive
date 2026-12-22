@@ -79,7 +79,7 @@ export async function handleSnapchat({interaction,config,canManageWatches,scope,
     content=result.watches.length ? result.watches.map(w=>`@${w.username} → <#${w.channel_id}>`).join('\n') : 'No Snapchat subscriptions in this server/DM. Use /snapchat add.';
   } else if (operation==='status') {
     result=await api('/v1/status?scope='+encodeURIComponent(context.scope));
-    content=`SnapArchive worker: ${result.worker_health?.state || (result.watcher_running ? 'running':'stopping')}. Pending alerts: ${result.pending_notifications}.\n`+
+    content=formatSnapchatWorker(result)+'\n'+
       result.accounts.map(formatSnapchatAccount).join('\n');
     if (result.story_buffer_seconds) {
       const timer=result.story_buffer_seconds%3600===0
@@ -246,11 +246,38 @@ export function startSnaparchiveBridge(client,{env=process.env,api=createApi(env
 }
 
 // Snapchat-only operational status. Delivery/routing and TikTok handlers are unchanged.
+function discordTime(seconds) {
+  return Number.isFinite(seconds) && seconds>=1 ? `<t:${Math.floor(seconds)}:R>` : null;
+}
+
+function formatSnapchatWorker(result) {
+  const health=result.worker_health;
+  const access=result.discovery_access;
+  const stage=health?.state || (result.watcher_running ? 'running':'stopping');
+  const state=stage==='access_paused' ? 'running' : stage;
+  const lines=[`SnapArchive worker: ${state}. Pending alerts: ${result.pending_notifications}.`];
+  if (access?.paused ?? (stage==='access_paused')) {
+    const retry=discordTime(access?.retry_at ?? health?.next_due);
+    lines.push('Snapchat discovery paused (HTTP 403).'+(retry ? ` Next attempt no earlier than ${retry}.` : ''));
+  }
+  const checked=access?.last_successful_discovery ?? health?.last_successful_discovery;
+  const last=discordTime(typeof checked==='string' ? Date.parse(checked)/1000 : NaN);
+  if (last) lines.push(`Last successful Snapchat discovery: ${last}.`);
+  else if (access) lines.push('Last successful Snapchat discovery: none recorded.');
+  return lines.join('\n');
+}
+
 export function formatSnapchatAccount(a) {
   const base = `@${a.username}: ${a.archived} archived`;
   if (!a.discovery) return `${base}; last check ${a.last_run?.status || 'not checked'}${a.last_run?.finished_at ? ' ('+a.last_run.finished_at+')' : ''}${a.buffered_stories ? '; '+a.buffered_stories+' Story items buffered' : ''}`;
   const parts = [base, `discovery ${a.discovery.outcome}`];
   if (a.history?.complete === false) parts.push('history coverage limited');
+  const unavailable=a.history?.unavailable_story_playback;
+  if (unavailable?.Stories>0) parts.push('current Story playback unavailable');
+  if (unavailable?.SavedStories>0) {
+    const count=unavailable.SavedStories;
+    parts.push(`playback unavailable for ${count} Saved Story ${count===1?'collection':'collections'}`);
+  }
   if (a.downloads?.outcome==='not_started') parts.push('downloads not started');
   else if (a.downloads) parts.push(`${a.downloads.failed || 0} download failures`);
   if (a.last_run?.status==='failed' && a.discovery.outcome!=='failed') parts.push('last account check failed; see logs');

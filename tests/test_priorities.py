@@ -8,14 +8,15 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.request import Request
 from urllib.error import HTTPError
 
-from snaparchive.app import run_account, DEFAULTS
+from snaparchive.app import main, run_account, DEFAULTS
 from snaparchive.archive import Archive
 from snaparchive.extract import extract, ExtractionError
-from snaparchive.http import HTTPClient, InvalidMediaError, LocalStorageError, TransientTransferError, SafeRedirect
+from snaparchive.http import HTTPClient, InvalidMediaError, LocalStorageError, PublicProfileAccessDenied, TransientTransferError, SafeRedirect
 from snaparchive.health import evaluate, RuntimeState
 from snaparchive.maintenance import backup, verify_backup, inspect
 from snaparchive.scheduler import FairScheduler
@@ -100,6 +101,101 @@ class CorrectnessTests(unittest.TestCase):
             self.assertEqual(HTTPClient((0,0),2).text('https://www.snapchat.com/@tester'),'valid page')
         self.assertIn(600,[call.args[0] for call in wait.call_args_list])
 
+    def test_profile_denial_has_no_fallback_request_and_honors_longer_pause(self):
+        url='https://www.snapchat.com/@tester'
+        denial=HTTPError(url,403,'Forbidden',{'Retry-After':'7200'},None)
+        with patch('snaparchive.http.urlopen',side_effect=denial) as request:
+            with self.assertRaises(PublicProfileAccessDenied) as result:
+                HTTPClient((0,0),4).text(url)
+        self.assertEqual(request.call_count,1)
+        self.assertTrue(request.call_args.args[0].get_header('User-agent').startswith('SnapArchive/'))
+        self.assertEqual(result.exception.retry_after,7200)
+
+    def test_probe_does_not_check_further_profiles_after_host_denial(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config=Path(folder)/'config.json'
+            config.write_text('{}')
+            with patch('snaparchive.app.snapshot',side_effect=PublicProfileAccessDenied()) as discover:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(['--config',str(config),'probe','alpha','zulu']),1)
+            self.assertEqual(discover.call_count,1)
+            self.assertFalse((Path(folder)/'data').exists())
+
+
+class SequentialPauseTests(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.config=Path(folder.name)/'config.json'
+        self.root=self.config.parent/'data'
+        self.config.write_text(json.dumps({'usernames':['alpha','zulu']}))
+        self.clock=1000
+        clock=SimpleNamespace(time=lambda:self.clock,monotonic=lambda:self.clock)
+        for target,replacement in [('snaparchive.app.time',clock),('snaparchive.scheduler.time',clock)]:
+            mock=patch(target,replacement)
+            mock.start()
+            self.addCleanup(mock.stop)
+        env=patch.dict('os.environ',{'SNAPARCHIVE_DISCORD_WEBHOOK':'','SNAPARCHIVE_API_TOKEN':''})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def cli(self,command):
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),patch('snaparchive.app.signal.signal'):
+            code=main(['--config',str(self.config),command])
+        return code,[json.loads(line) for line in out.getvalue().splitlines() if line.startswith('{')]
+
+    def test_once_halts_on_denial_and_new_process_honors_pause_until_expiry(self):
+        with patch('snaparchive.app.snapshot',side_effect=PublicProfileAccessDenied(7200)) as discover:
+            code,lines=self.cli('once')
+        self.assertEqual(code,1)
+        self.assertEqual([call.args[1] for call in discover.call_args_list],['alpha'])
+        self.assertEqual(lines[0]['discovery']['paused_until'],8200)
+        self.assertEqual(lines[-1]['status'],'access_paused')
+
+        self.clock=8199
+        with patch('snaparchive.app.snapshot') as discover:
+            code,lines=self.cli('once')
+        discover.assert_not_called()
+        self.assertEqual((code,lines[-1]['discovery']['paused_until']),(1,8200))
+        with contextlib.closing(sqlite3.connect(self.root/'archive.sqlite3')) as db:
+            self.assertEqual(db.execute('SELECT username,status FROM runs').fetchall(),[('alpha','failed')])
+
+        self.clock=8200
+        with patch('snaparchive.app.snapshot',side_effect=lambda _,user,categories:fixture(user)) as discover:
+            code,lines=self.cli('once')
+        self.assertEqual(code,0)
+        self.assertEqual([call.args[1] for call in discover.call_args_list],['alpha','zulu'])
+        self.assertEqual([line['status'] for line in lines],['checked','checked'])
+
+    def test_legacy_webhook_waits_through_retry_and_keeps_notification_flushing_separate(self):
+        stop=threading.Event()
+        events=SimpleNamespace(Event=lambda:next(event_iter))
+        event_iter=iter((stop,threading.Event()))
+        history=[]
+        def discover(_,user,categories):
+            history.append((self.clock,user))
+            if len(history)==1:
+                raise PublicProfileAccessDenied(3700)
+            if user=='zulu':
+                stop.set()
+            return fixture(user)
+        def wait(delay):
+            self.clock+=delay
+            return stop.is_set()
+        with patch.dict('os.environ',{'SNAPARCHIVE_DISCORD_WEBHOOK':'synthetic'}), \
+                patch('snaparchive.app.threading',events),patch.object(stop,'wait',side_effect=wait), \
+                patch('snaparchive.app.snapshot',side_effect=discover),patch('snaparchive.app.flush_notifications') as flush, \
+                patch('snaparchive.health.RuntimeState') as state:
+            code,lines=self.cli('watch')
+        self.assertEqual(code,0)
+        self.assertEqual(history,[(1000,'alpha'),(4700,'alpha'),(4700,'zulu')])
+        self.assertTrue(any(line.get('status')=='access_paused' for line in lines))
+        self.assertTrue(any(call.args==('access_paused',) and call.kwargs['next_due']==4700
+                            for call in state.return_value.update.call_args_list))
+        self.assertEqual({call.args[1] for call in flush.call_args_list},{'synthetic'})
+        self.assertGreater(flush.call_count,2)
+
 
 class WorkerTests(unittest.TestCase):
     def setUp(self):
@@ -156,6 +252,24 @@ class WorkerTests(unittest.TestCase):
             self.scheduler.step();self.scheduler.step()
         rows=self.archive.db.execute('SELECT username,status FROM runs ORDER BY id').fetchall()
         self.assertEqual([(r[0],r[1]) for r in rows],[('alpha','failed'),('zulu','checked')])
+
+    def test_profile_denial_preserves_queued_work_and_pauses_across_restart(self):
+        self.scheduler.step()  # Discover alpha's backfill without taking it off the queue.
+        before=self.scheduler.queue()
+        with patch('snaparchive.app.snapshot',side_effect=PublicProfileAccessDenied()) as discover:
+            self.assertTrue(self.scheduler.step())
+            self.assertEqual(discover.call_args.args[1],'zulu')
+            self.archive.close();self.archive=Archive(self.root)
+            self.scheduler=FairScheduler(self.archive,HTTPClient((0,0),1),self.cfg)
+            self.assertFalse(self.scheduler.step())
+            self.assertEqual(discover.call_count,1)
+            self.assertEqual(self.scheduler.queue(),before)
+            self.assertFalse(any(action=='download' for action,_ in self.trace))
+        with self.archive.db:
+            self.archive.db.execute('UPDATE worker_access_pauses SET resume_at=0')
+            self.archive.db.execute("UPDATE worker_accounts SET next_due=0 WHERE username='zulu'")
+        self.assertTrue(self.scheduler.step())
+        self.assertEqual(self.trace[-1],('discover','zulu'))
 
     def test_profile_persistence_failure_is_contained_to_one_account(self):
         original=record

@@ -13,7 +13,7 @@ import time
 from .archive import now
 from .extract import Media, Snapshot
 from .diagnostics import record
-from .http import atomic_json, DownloadError
+from .http import atomic_json, DownloadError, PUBLIC_PROFILE_HOST, PublicProfileAccessDenied
 
 
 def eligible_photo(item):
@@ -22,6 +22,8 @@ def eligible_photo(item):
         return photo_candidate(item)
     except DownloadError:
         return None
+
+PROFILE_PAUSE_SCHEMA = 'CREATE TABLE IF NOT EXISTS worker_access_pauses (host TEXT PRIMARY KEY,resume_at REAL NOT NULL);'
 
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS worker_accounts (
@@ -34,7 +36,26 @@ CREATE TABLE IF NOT EXISTS worker_tasks (
  PRIMARY KEY(username,key,kind));
 CREATE INDEX IF NOT EXISTS worker_tasks_due ON worker_tasks(kind,retry_at,username);
 CREATE TABLE IF NOT EXISTS worker_turns (kind TEXT PRIMARY KEY,last_username TEXT NOT NULL);
-'''
+''' + PROFILE_PAUSE_SCHEMA
+
+
+def active_profile_pause(db, timestamp):
+    row=db.execute('SELECT resume_at FROM worker_access_pauses WHERE host=? AND resume_at>?',
+                   (PUBLIC_PROFILE_HOST,timestamp)).fetchone()
+    return row[0] if row else None
+
+
+def profile_pause_details(resume_at):
+    return {'host':PUBLIC_PROFILE_HOST,'http_status':403,'paused_until':resume_at}
+
+
+def remember_profile_pause(db, denial):
+    timestamp=time.time()
+    with db:
+        db.execute(PROFILE_PAUSE_SCHEMA)
+        db.execute('INSERT INTO worker_access_pauses VALUES(?,?) ON CONFLICT(host) DO UPDATE SET resume_at=MAX(resume_at,excluded.resume_at)',
+                   (PUBLIC_PROFILE_HOST,timestamp+denial.retry_after))
+        return profile_pause_details(active_profile_pause(db,timestamp))
 
 
 class FairScheduler:
@@ -88,6 +109,8 @@ class FairScheduler:
                      'status':'failed','discovery':{'outcome':'failed','error_type':type(error).__name__},
                      'downloads':{'outcome':'not_started','failed':0,'deferred':0},
                      'error':safe_error(error) if isinstance(error,(ValueError,RuntimeError,OSError)) else 'Unexpected account data shape ('+type(error).__name__+')'}
+            if isinstance(error,PublicProfileAccessDenied):
+                summary['discovery'].update(remember_profile_pause(db,error))
             run=archive.start_run(user)
             archive.finish_run(run,'failed',summary)
             try:
@@ -163,6 +186,12 @@ class FairScheduler:
 
     def step(self):
         from .app import run_account
+        timestamp=time.time()
+        resume_at=active_profile_pause(self.archive.db,timestamp)
+        if resume_at is not None:
+            self.progress('access_paused',active_account=None,next_due=resume_at,expected_until=resume_at,
+                          wait_seconds=resume_at-timestamp,work_queue=self.queue())
+            return False
         due=self.due()
         # Normally all due discovery goes first. If polling remains overdue
         # continuously (many slow accounts / very short intervals), give one

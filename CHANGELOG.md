@@ -1,7 +1,10 @@
 # Changes
 
-## Unreleased
+## 0.6.5 — release candidate
 
+- Identify public page requests as SnapArchive. An HTTP 403 from the public profile host pauses profile discovery and archive work across accounts in the normal worker, legacy webhook worker, and `once`. The pause lasts at least an hour and survives restarts. `once` exits nonzero while paused; a diagnostic probe stops at the first refusal.
+- Show the discovery pause, earliest retry, and last successful discovery in Discord status separately from worker liveness. The status reply does not change notifications or routing.
+- Keep reading an owner-verified public profile when a Story tile has no readable playback object. Report the affected Story or Saved Story collection separately and archive the other verified items as usual.
 - Document the exact download, first-run success checks, persistent Docker storage, independent backup verification, safe diagnostics, upgrades and Discord routing.
 - Clarify the Discord adapter's add/check replies to describe buffered Stories and daily summaries.
 - Reject a nonexistent media root during backup verification, even when an archive has no media records.

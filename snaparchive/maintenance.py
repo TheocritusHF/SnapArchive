@@ -61,7 +61,7 @@ def database_info(path):
         if not REQUIRED<=tables:
             raise ValueError('Required archive tables missing')
         refs=references(db)
-        optional={'worker_tasks','worker_accounts','worker_turns','discord_watches','discord_checks','discord_events',
+        optional={'worker_tasks','worker_accounts','worker_turns','worker_access_pauses','discord_watches','discord_checks','discord_events',
                   'discord_deliveries','discord_story_items','discord_saved_items','discord_quality_items','discord_quality_batches','discord_quality_windows'}
         counts={table:db.execute('SELECT COUNT(*) FROM "'+table+'"').fetchone()[0] for table in sorted(REQUIRED|(optional&tables))}
         return {'sqlite_integrity':'ok','application_version':__version__,

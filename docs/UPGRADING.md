@@ -1,6 +1,6 @@
 # Storage, upgrades and rollback
 
-Use this guide for a **standalone Docker Compose installation** moving to [v0.6.4](https://github.com/TheocritusHF/SnapArchive/releases/tag/v0.6.4). Test against a copy first. A custom Discord/TikTok integration, modified schema, older install layout, or unknown source needs a separate review of its actual Compose files, mounts and bridge. The [legacy reader repair](DISCOVERY-COMPATIBILITY.md) is a different, narrower operation.
+Use this guide for a **standalone Docker Compose installation** moving to a [reviewed release](https://github.com/TheocritusHF/SnapArchive/releases). Test against a copy first. A custom Discord/TikTok integration, modified schema, older install layout, or unknown source needs a separate review of its actual Compose files, mounts and bridge. The [legacy reader repair](DISCOVERY-COMPATIBILITY.md) is a different, narrower operation.
 
 ## Find the running project and archive
 
@@ -11,6 +11,7 @@ $raw = docker compose config --format json
 if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the live Compose setup.' }
 $current = $raw | ConvertFrom-Json
 $project = $current.name
+"Resolved image: $($current.services.snaparchive.image)"
 $current.services.snaparchive.volumes | Select-Object type,source,target,read_only
 "Compose project: $project"
 docker compose ps -a snaparchive
@@ -18,6 +19,8 @@ docker compose exec -T snaparchive python -m snaparchive doctor
 ```
 
 Record the actual project name, service, application version, host source for `/app/data`, and host config mounted at `/app/config.json`. Use [Inspect-Installed.ps1](../tools/Inspect-Installed.ps1) locally if you need to distinguish customized builds. Keep the old source, `.env`, overrides and tokens protected. Save and verify a state snapshot plus a matching media/metadata copy as described in [Backup and restore](BACKUP-RESTORE.md).
+
+If your project is using a temporary access-test image, include the same override files when inspecting it. Keep the test image and override for rollback. For the replacement, resolve the proposed Compose configuration before starting; verify the image and the two config/data mounts. A host mount at `/app/snaparchive` (or a parent such as `/app`) can hide the new image's code. Do not carry it into an image-based upgrade. Confirm the running version with `doctor` after starting. To see the new Discord status wording, update the separately installed SnapArchive bridge as well. The worker and bridge can be updated independently; no slash command or routing change is required.
 
 ## Move the host data directory without changing the container path
 
