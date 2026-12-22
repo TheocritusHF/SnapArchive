@@ -8,6 +8,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.request import Request
 from urllib.error import HTTPError
@@ -119,6 +120,81 @@ class CorrectnessTests(unittest.TestCase):
                     self.assertEqual(main(['--config',str(config),'probe','alpha','zulu']),1)
             self.assertEqual(discover.call_count,1)
             self.assertFalse((Path(folder)/'data').exists())
+
+
+class SequentialPauseTests(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.config=Path(folder.name)/'config.json'
+        self.root=self.config.parent/'data'
+        self.config.write_text(json.dumps({'usernames':['alpha','zulu']}))
+        self.clock=1000
+        clock=SimpleNamespace(time=lambda:self.clock,monotonic=lambda:self.clock)
+        for target,replacement in [('snaparchive.app.time',clock),('snaparchive.scheduler.time',clock)]:
+            mock=patch(target,replacement)
+            mock.start()
+            self.addCleanup(mock.stop)
+        env=patch.dict('os.environ',{'SNAPARCHIVE_DISCORD_WEBHOOK':'','SNAPARCHIVE_API_TOKEN':''})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def cli(self,command):
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),patch('snaparchive.app.signal.signal'):
+            code=main(['--config',str(self.config),command])
+        return code,[json.loads(line) for line in out.getvalue().splitlines() if line.startswith('{')]
+
+    def test_once_halts_on_denial_and_new_process_honors_pause_until_expiry(self):
+        with patch('snaparchive.app.snapshot',side_effect=PublicProfileAccessDenied(7200)) as discover:
+            code,lines=self.cli('once')
+        self.assertEqual(code,1)
+        self.assertEqual([call.args[1] for call in discover.call_args_list],['alpha'])
+        self.assertEqual(lines[0]['discovery']['paused_until'],8200)
+        self.assertEqual(lines[-1]['status'],'access_paused')
+
+        self.clock=8199
+        with patch('snaparchive.app.snapshot') as discover:
+            code,lines=self.cli('once')
+        discover.assert_not_called()
+        self.assertEqual((code,lines[-1]['discovery']['paused_until']),(1,8200))
+        with contextlib.closing(sqlite3.connect(self.root/'archive.sqlite3')) as db:
+            self.assertEqual(db.execute('SELECT username,status FROM runs').fetchall(),[('alpha','failed')])
+
+        self.clock=8200
+        with patch('snaparchive.app.snapshot',side_effect=lambda _,user,categories:fixture(user)) as discover:
+            code,lines=self.cli('once')
+        self.assertEqual(code,0)
+        self.assertEqual([call.args[1] for call in discover.call_args_list],['alpha','zulu'])
+        self.assertEqual([line['status'] for line in lines],['checked','checked'])
+
+    def test_legacy_webhook_waits_through_retry_and_keeps_notification_flushing_separate(self):
+        stop=threading.Event()
+        events=SimpleNamespace(Event=lambda:next(event_iter))
+        event_iter=iter((stop,threading.Event()))
+        history=[]
+        def discover(_,user,categories):
+            history.append((self.clock,user))
+            if len(history)==1:
+                raise PublicProfileAccessDenied(3700)
+            if user=='zulu':
+                stop.set()
+            return fixture(user)
+        def wait(delay):
+            self.clock+=delay
+            return stop.is_set()
+        with patch.dict('os.environ',{'SNAPARCHIVE_DISCORD_WEBHOOK':'synthetic'}), \
+                patch('snaparchive.app.threading',events),patch.object(stop,'wait',side_effect=wait), \
+                patch('snaparchive.app.snapshot',side_effect=discover),patch('snaparchive.app.flush_notifications') as flush, \
+                patch('snaparchive.health.RuntimeState') as state:
+            code,lines=self.cli('watch')
+        self.assertEqual(code,0)
+        self.assertEqual(history,[(1000,'alpha'),(4700,'alpha'),(4700,'zulu')])
+        self.assertTrue(any(line.get('status')=='access_paused' for line in lines))
+        self.assertTrue(any(call.args==('access_paused',) and call.kwargs['next_due']==4700
+                            for call in state.return_value.update.call_args_list))
+        self.assertEqual({call.args[1] for call in flush.call_args_list},{'synthetic'})
+        self.assertGreater(flush.call_count,2)
 
 
 class WorkerTests(unittest.TestCase):

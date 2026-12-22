@@ -32,7 +32,7 @@ docker compose run --rm --no-deps snaparchive python -m snaparchive --config /ap
 |---|---|
 | doctor | Config/version/dependency presence; no downloads; does not prove connectivity |
 | probe USER | Public discovery without archive writes |
-| once --limit N | One pass; at most N download attempts per account, excluding skips, discovery and any separately enabled photo upgrades; stop the worker first |
+| once --limit N | One pass over `usernames` in the config; no positional username. At most N download attempts per account, excluding skips, discovery and separately enabled photo upgrades; stop the worker first |
 | watch | Persistent fair worker |
 | status / health | Archive/queue summary / cheap heartbeat and readiness |
 | inspect | Read-only SQLite integrity and metadata |
@@ -66,7 +66,7 @@ A config reload does not start a new writer or reset notification delivery recei
 | Zero downloads and audit checked zero | A profile can be valid but have no exposed media. Verify discovery with `probe`; for a new-install smoke test use an authorized profile with downloadable public media. An existing archive may legitimately skip previously saved items. |
 | `partial` or `discovery failed` | `partial` can mean deferred items or unverified history. `discovery failed` indicates a problem before downloads, even if download failures show zero. Observe the account status and retry normally; a login/challenge is not evidence of an empty account or deleted content. |
 | `starting` / `recovery` | Check whether the heartbeat is fresh and progress is increasing. `waiting` can be normal; use `status` separately to see account discovery and queue results. |
-| `access_paused` after HTTP 403 | The default worker received a refusal from the public profile host. Network work is paused across accounts for at least one hour or longer if Snapchat sent a longer `Retry-After`. The pause and queued work survive a restart. Leave the pause in place; restarting is not a fix. |
+| `access_paused` after HTTP 403 | The public profile host refused access. Both worker modes and `once` respect a saved pause across accounts in the same archive for at least an hour, or longer if Snapchat sent a longer `Retry-After`. Queued work survives a restart. `once` exits 1 while paused and reports the earliest retry as Unix seconds in `discovery.paused_until`. Leave the pause in place before trying again. |
 | The worker did not pick up a config edit | Validate the JSON with `doctor` locally. Verify the container sees the intended file; if the bind-mounted file was replaced rather than edited in place, recreate the service with the same project and mounts. The database keeps the queues. |
 | Local files but no Discord alert yet | Check [Discord routing and timing](../integrations/discord/README.md#where-notifications-go), including buffering, the destination and the private API health. A successful download does not prove Discord delivery. |
 

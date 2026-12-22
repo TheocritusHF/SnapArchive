@@ -23,6 +23,7 @@ from .http import (DownloadError, HTTPClient, InvalidMediaError, PublicProfileAc
                    atomic_json, media_extension, validate_url)
 from .metadata import sidecar_path
 from .privacy import private_dir, redact_error
+from .scheduler import PROFILE_PAUSE_SCHEMA, active_profile_pause, profile_pause_details, remember_profile_pause
 
 DEFAULTS = {"usernames": [], "categories": ["Stories", "SavedStories", "Spotlight"],
             "archive_dir": "./data", "poll_interval_seconds": 900,
@@ -221,6 +222,8 @@ def run_account(archive, client, user, categories, limit=None, webhook_enabled=F
     except (DownloadError,ExtractionError,OSError,ValueError) as exc:
         summary["error"] = safe_error(exc)
         summary['discovery']={'outcome':'failed','error_type':type(exc).__name__}
+        if isinstance(exc,PublicProfileAccessDenied):
+            summary['discovery'].update(remember_profile_pause(archive.db,exc))
         print(f"[account-failed] {user}: {summary['error']}",flush=True)
     except (AttributeError,TypeError,KeyError,IndexError) as exc:
         summary['error']='Unexpected account data failure ('+type(exc).__name__+'); other accounts continue'
@@ -528,40 +531,61 @@ def main(argv=None):
                         client=HTTPClient(cfg['request_delay_seconds'],cfg['retries'],cfg['timeout_seconds'],stop,progress=runtime.update)
                         return watch_fair(archive,client,cfg,args.config,control,wake,stop,runtime)
                     print('[watch] Legacy webhook summaries retain the sequential compatibility scheduler',flush=True)
+                archive.db.execute(PROFILE_PAUSE_SCHEMA)
                 initial_root=cfg["archive_dir"]
                 next_poll=0
                 while not stop.is_set():
                     wake.clear()
                     regular=time.monotonic()>=next_poll
-                    if control:
-                        from .control import accounts
-                        targets=accounts(archive.db,cfg['usernames']) if regular else [r[0] for r in archive.db.execute('SELECT DISTINCT username FROM discord_checks WHERE completed_at IS NULL ORDER BY id')]
-                    else:
-                        targets=cfg['usernames']
                     webhook=os.environ.get("SNAPARCHIVE_DISCORD_WEBHOOK","")
-                    client=HTTPClient(cfg["request_delay_seconds"],cfg["retries"],cfg["timeout_seconds"],stop,progress=runtime.update if runtime else None)
+                    resume_at=active_profile_pause(archive.db,time.time())
                     results=[]
                     flush_notifications(archive,webhook)
-                    for user in targets:
-                        if stop.is_set():
-                            break
-                        if runtime:
-                            runtime.update('account_check',active_account=user,expected_until=time.time()+300)
-                        results.append(run_account(archive,client,user,cfg["categories"],getattr(args,"limit",None),bool(webhook),photo_upgrade_budget=cfg['photo_upgrades_per_check']))
-                    flush_notifications(archive,webhook)
-                    atomic_json(archive.root / "heartbeat.json",{"checked_at":now(),"results":results})
+                    if resume_at is None:
+                        if control:
+                            from .control import accounts
+                            targets=accounts(archive.db,cfg['usernames']) if regular else [r[0] for r in archive.db.execute('SELECT DISTINCT username FROM discord_checks WHERE completed_at IS NULL ORDER BY id')]
+                        else:
+                            targets=cfg['usernames']
+                        client=HTTPClient(cfg["request_delay_seconds"],cfg["retries"],cfg["timeout_seconds"],stop,progress=runtime.update if runtime else None)
+                        for user in targets:
+                            if stop.is_set():
+                                break
+                            if runtime:
+                                runtime.update('account_check',active_account=user,expected_until=time.time()+300)
+                            result=run_account(archive,client,user,cfg["categories"],getattr(args,"limit",None),bool(webhook),photo_upgrade_budget=cfg['photo_upgrades_per_check'])
+                            results.append(result)
+                            resume_at=result.get('discovery',{}).get('paused_until')
+                            if resume_at is not None:
+                                break
+                        flush_notifications(archive,webhook)
+                    heartbeat={"checked_at":now(),"results":results}
+                    if resume_at is not None:
+                        pause_status={'status':'access_paused','discovery':{'outcome':'paused',**profile_pause_details(resume_at)}}
+                        heartbeat.update(pause_status)
+                        print(json.dumps(pause_status),flush=True)
+                    atomic_json(archive.root / "heartbeat.json",heartbeat)
                     if args.command=="once":
-                        return 1 if any(r['status']=='failed' or r['failed'] for r in results) else 0
-                    if regular:
-                        next_poll=time.monotonic()+cfg['poll_interval_seconds']
-                    if runtime:
-                        runtime.update('waiting',active_account=None,expected_until=time.time()+cfg['poll_interval_seconds'])
-                    print(f"[watch] Next check in {cfg['poll_interval_seconds']} seconds",flush=True)
-                    if control:
-                        while not stop.is_set() and not wake.is_set() and time.monotonic()<next_poll:
-                            stop.wait(min(1,max(0,next_poll-time.monotonic())))
-                    elif stop.wait(cfg["poll_interval_seconds"]):
-                        break
+                        return 1 if resume_at is not None or any(r['status']=='failed' or r['failed'] for r in results) else 0
+                    if resume_at is not None:
+                        # Queued Discord checks stay pending until a regular sweep can resume.
+                        next_poll=0
+                        wait=max(0,resume_at-time.time())
+                        if runtime:
+                            runtime.update('access_paused',active_account=None,next_due=resume_at,expected_until=resume_at,wait_seconds=wait)
+                        if stop.wait(min(wait,cfg['poll_interval_seconds'])):
+                            break
+                    else:
+                        if regular:
+                            next_poll=time.monotonic()+cfg['poll_interval_seconds']
+                        if runtime:
+                            runtime.update('waiting',active_account=None,expected_until=time.time()+cfg['poll_interval_seconds'])
+                        print(f"[watch] Next check in {cfg['poll_interval_seconds']} seconds",flush=True)
+                        if control:
+                            while not stop.is_set() and not wake.is_set() and time.monotonic()<next_poll:
+                                stop.wait(min(1,max(0,next_poll-time.monotonic())))
+                        elif stop.wait(cfg["poll_interval_seconds"]):
+                            break
                     try:
                         new_cfg=config(args.config)
                         if new_cfg["archive_dir"]!=initial_root:

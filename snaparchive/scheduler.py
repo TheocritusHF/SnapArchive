@@ -23,6 +23,8 @@ def eligible_photo(item):
     except DownloadError:
         return None
 
+PROFILE_PAUSE_SCHEMA = 'CREATE TABLE IF NOT EXISTS worker_access_pauses (host TEXT PRIMARY KEY,resume_at REAL NOT NULL);'
+
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS worker_accounts (
  username TEXT PRIMARY KEY,next_due REAL NOT NULL DEFAULT 0,
@@ -34,14 +36,26 @@ CREATE TABLE IF NOT EXISTS worker_tasks (
  PRIMARY KEY(username,key,kind));
 CREATE INDEX IF NOT EXISTS worker_tasks_due ON worker_tasks(kind,retry_at,username);
 CREATE TABLE IF NOT EXISTS worker_turns (kind TEXT PRIMARY KEY,last_username TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS worker_access_pauses (host TEXT PRIMARY KEY,resume_at REAL NOT NULL);
-'''
+''' + PROFILE_PAUSE_SCHEMA
 
 
 def active_profile_pause(db, timestamp):
     row=db.execute('SELECT resume_at FROM worker_access_pauses WHERE host=? AND resume_at>?',
                    (PUBLIC_PROFILE_HOST,timestamp)).fetchone()
     return row[0] if row else None
+
+
+def profile_pause_details(resume_at):
+    return {'host':PUBLIC_PROFILE_HOST,'http_status':403,'paused_until':resume_at}
+
+
+def remember_profile_pause(db, denial):
+    timestamp=time.time()
+    with db:
+        db.execute(PROFILE_PAUSE_SCHEMA)
+        db.execute('INSERT INTO worker_access_pauses VALUES(?,?) ON CONFLICT(host) DO UPDATE SET resume_at=MAX(resume_at,excluded.resume_at)',
+                   (PUBLIC_PROFILE_HOST,timestamp+denial.retry_after))
+        return profile_pause_details(active_profile_pause(db,timestamp))
 
 
 class FairScheduler:
@@ -96,11 +110,7 @@ class FairScheduler:
                      'downloads':{'outcome':'not_started','failed':0,'deferred':0},
                      'error':safe_error(error) if isinstance(error,(ValueError,RuntimeError,OSError)) else 'Unexpected account data shape ('+type(error).__name__+')'}
             if isinstance(error,PublicProfileAccessDenied):
-                resume_at=time.time()+error.retry_after
-                with db:
-                    db.execute('INSERT INTO worker_access_pauses VALUES(?,?) ON CONFLICT(host) DO UPDATE SET resume_at=MAX(resume_at,excluded.resume_at)',
-                               (PUBLIC_PROFILE_HOST,resume_at))
-                summary['discovery'].update(host=PUBLIC_PROFILE_HOST,http_status=403,paused_until=resume_at)
+                summary['discovery'].update(remember_profile_pause(db,error))
             run=archive.start_run(user)
             archive.finish_run(run,'failed',summary)
             try:

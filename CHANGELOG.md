@@ -2,7 +2,7 @@
 
 ## 0.6.5 — release candidate
 
-- Identify public page requests as SnapArchive. When the public profile host returns HTTP 403, the default worker pauses network work across accounts for at least an hour and keeps the pause across restarts. A diagnostic probe stops without testing further accounts.
+- Identify public page requests as SnapArchive. An HTTP 403 from the public profile host pauses profile discovery and archive work across accounts in the normal worker, legacy webhook worker, and `once`. The pause lasts at least an hour and survives restarts. `once` exits nonzero while paused; a diagnostic probe stops at the first refusal.
 - Show the discovery pause, earliest retry, and last successful discovery in Discord status separately from worker liveness. The status reply does not change notifications or routing.
 - Keep reading an owner-verified public profile when a Story tile has no readable playback object. Report the affected Story or Saved Story collection separately and archive the other verified items as usual.
 - Document the exact download, first-run success checks, persistent Docker storage, independent backup verification, safe diagnostics, upgrades and Discord routing.
